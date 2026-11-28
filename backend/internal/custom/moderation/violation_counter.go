@@ -35,8 +35,10 @@ func (c *sqlViolationCounter) CountFlaggedByUserSince(
 		return 0, fmt.Errorf("custom violation counter database is unavailable")
 	}
 
-	// 'image_safety' keeps an upstream image safety rejection as evidence only.
-	// The literal must match service.ContentModerationActionImageSafety.
+	// Evidence-only rows never count as penalties, not even after the user leaves
+	// the risk-control allowlist. The mode literals must match
+	// service.ContentModerationModeCyberLogOnly and ContentModerationModeRiskControlLogOnly;
+	// 'image_safety' must match service.ContentModerationActionImageSafety.
 	var count int
 	err := c.db.QueryRowContext(ctx, `
 WITH last_auto_ban AS (
@@ -51,6 +53,8 @@ WHERE user_id = $1
   AND action <> 'hash_block'
   AND action <> 'image_safety'
   AND action <> 'cyber_policy_out_of_scope'
+  AND mode <> 'cyber_log_only'
+  AND mode <> 'risk_control_log_only'
   AND ($3::bool IS FALSE OR action <> 'cyber_policy')
   AND created_at >= $2
   AND created_at > COALESCE((SELECT at FROM last_auto_ban), '-infinity'::timestamptz)
@@ -73,6 +77,8 @@ func (c *sqlViolationCounter) CountAPIAuditFlaggedByUserSince(
 		return 0, fmt.Errorf("custom violation counter database is unavailable")
 	}
 
+	// Same evidence-only rule as the default count: allowlist-period rows must not
+	// become API-audit violations after the user leaves the allowlist.
 	var count int
 	err := c.db.QueryRowContext(ctx, `
 WITH last_auto_ban AS (
@@ -85,6 +91,8 @@ FROM content_moderation_logs
 WHERE user_id = $1
   AND flagged = TRUE
   AND action IN ('allow', 'block', 'cyber_policy')
+  AND mode <> 'cyber_log_only'
+  AND mode <> 'risk_control_log_only'
   AND created_at >= $2
   AND created_at > COALESCE((SELECT at FROM last_auto_ban), '-infinity'::timestamptz)
 `, userID, since).Scan(&count)
