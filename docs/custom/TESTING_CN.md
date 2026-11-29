@@ -50,8 +50,9 @@ Lint 和适用 Release 预构建由 `Required upgrade validation` 可信调度�
 
 ### 留证记录
 
-- 官方 `image_safety` 生图安全拒绝不计入默认与 API 专属封禁累计；
-- 风控页面按留证命中展示，不按审计异常展示。
+- 风控白名单期间的命中（`cyber_log_only`、`risk_control_log_only`）与官方 `image_safety`
+  生图安全拒绝不计入默认与 API 专属封禁累计，移出白名单后也不再计入；
+- 风控页面将 `image_safety` 按留证命中展示，不按审计异常展示。
 
 ### 动态变化
 
@@ -78,7 +79,7 @@ Lint 和适用 Release 预构建由 `Required upgrade validation` 可信调度�
 - 旧配置缺少 `api_audit_ban_enabled` 与 `api_audit_ban_threshold` 时，规则关闭且阈值继承
   当前默认封禁阈值；PUT 省略字段保持原值，阈值超出 `1-1000` 时拒绝保存；
 - API 专属 SQL 只统计窗口内、最后一次自动封禁后、`flagged=true` 且 action 为
-  `allow`、`block` 或范围内 `cyber_policy` 的记录；关键词、hash、范围外、错误及未命中均排除；
+  `allow`、`block` 或范围内 `cyber_policy` 的记录；关键词、hash、范围外、留证、错误及未命中均排除；
 - 验证默认规则单独达到、API 规则单独提前达到和两者同时达到；同时达到时只更新用户、
   刷新认证缓存并发送一次封禁通知；
 - 验证自动封禁总开关、API 专属开关、管理员豁免和用户专属默认阈值的组合；用户专属值
