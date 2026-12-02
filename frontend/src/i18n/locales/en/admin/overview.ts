@@ -1236,7 +1236,9 @@ export default {
         searchEmpty: 'No matching accounts',
         fallback: 'Fallback to scheduler',
         fallbackHint: 'Use normal account scheduling when the pinned manifest cannot provide a model.',
-        selectAtLeastOne: 'Select at least one account'
+        selectAtLeastOne: 'Select at least one account',
+        keepHiddenAutoModes: 'Keep upstream-hidden Codex automatic modes',
+        keepHiddenAutoModesHint: 'Keep automatic modes such as codex-auto-review that upstream already hides from the model picker instead of removing them. Codex then reviews approvals with its dedicated reviewer model, and an otherwise unchanged upstream manifest keeps its ETag. Off by default.'
       },
       compositeRoutes: {
         action: 'Routes',

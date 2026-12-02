@@ -499,6 +499,16 @@ func (r *customModerationRepo) UpdateLogEmailSent(context.Context, int64, bool) 
 	return nil
 }
 
+// 排除账户目录接口自官方 v0.2.27 起属于 ContentModerationRepository；
+// 本夹具不覆盖排除账户，仅补齐接口依赖。
+func (r *customModerationRepo) SearchModerationAccounts(context.Context, ContentModerationAccountSearchFilter) ([]ContentModerationExcludedAccount, error) {
+	return []ContentModerationExcludedAccount{}, nil
+}
+
+func (r *customModerationRepo) ListModerationAccountsByIDs(context.Context, []int64) ([]ContentModerationExcludedAccount, error) {
+	return []ContentModerationExcludedAccount{}, nil
+}
+
 func (r *customModerationRepo) snapshotLogs() []ContentModerationLog {
 	r.mu.Lock()
 	defer r.mu.Unlock()
