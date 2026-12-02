@@ -17,6 +17,7 @@ import type { AdminGroup } from '@/types'
 const {
   getConfig,
   updateConfig,
+  searchAccounts,
   getStatus,
   listLogs,
   testAPIKeys,
@@ -27,6 +28,7 @@ const {
 } = vi.hoisted(() => ({
   getConfig: vi.fn(),
   updateConfig: vi.fn(),
+  searchAccounts: vi.fn(),
   getStatus: vi.fn(),
   listLogs: vi.fn(),
   testAPIKeys: vi.fn(),
@@ -41,6 +43,7 @@ vi.mock('@/api/admin', () => ({
     riskControl: {
       getConfig,
       updateConfig,
+      searchAccounts,
       getStatus,
       listLogs,
       testAPIKeys,
@@ -97,6 +100,8 @@ const baseConfig = (): CustomContentModerationConfig => ({
   api_key_statuses: [],
   timeout_ms: 3000,
   sample_rate: 100,
+  excluded_account_ids: [],
+  excluded_accounts: [],
   all_groups: true,
   group_ids: [],
   record_non_hits: false,
@@ -317,6 +322,7 @@ describe('admin RiskControlView', () => {
   beforeEach(() => {
     getConfig.mockReset()
     updateConfig.mockReset()
+    searchAccounts.mockReset()
     getStatus.mockReset()
     listLogs.mockReset()
     testAPIKeys.mockReset()
@@ -331,6 +337,7 @@ describe('admin RiskControlView', () => {
     getGroups.mockResolvedValue([])
     getProxies.mockResolvedValue([])
     testAPIKeys.mockResolvedValue({ items: [], audit_result: null })
+    searchAccounts.mockResolvedValue([])
     updateConfig.mockImplementation(async (payload: CustomUpdateContentModerationConfig) => ({
       ...baseConfig(),
       ...payload,
@@ -1197,5 +1204,54 @@ describe('admin RiskControlView', () => {
     expect(badge!.classes()).not.toContain('bg-amber-100')
     const rowText = (badge!.element as HTMLElement).closest('tr')?.textContent ?? ''
     expect(rowText).toContain('未计入')
+  })
+
+  it('loads and saves excluded_account_ids under scope settings', async () => {
+    // 二改页面会把审计分组过滤为实际存在的分组，需提供分组夹具以保留 [1, 2]。
+    getGroups.mockResolvedValue([groupFixture(1, 'Group One'), groupFixture(2, 'Group Two')])
+    getConfig.mockResolvedValue({
+      ...baseConfig(),
+      all_groups: false,
+      group_ids: [1, 2],
+      excluded_account_ids: [101],
+      excluded_accounts: [
+        { id: 101, name: 'Anthropic-OAuth-1', platform: 'anthropic', type: 'oauth' },
+      ],
+    })
+    searchAccounts.mockResolvedValue([
+      { id: 101, name: 'Anthropic-OAuth-1', platform: 'anthropic', type: 'oauth' },
+      { id: 202, name: 'OpenAI-APIKey-2', platform: 'openai', type: 'apikey' },
+    ])
+    const wrapper = mountRiskControlView()
+
+    await flushPromises()
+    expect(wrapper.get('[data-test="excluded-accounts-overview"]').text()).toContain('Anthropic-OAuth-1')
+
+    await findButtonByText(wrapper, 'admin.riskControl.openSettings').trigger('click')
+    await findButtonByText(wrapper, 'admin.riskControl.tabs.scope').trigger('click')
+
+    const searchInput = wrapper.get('[data-test="excluded-account-search"]')
+    await searchInput.trigger('focus')
+    await flushPromises()
+
+    expect(searchAccounts).toHaveBeenCalledWith({
+      search: undefined,
+      all_groups: false,
+      group_ids: [1, 2],
+      limit: 20,
+    })
+
+    await wrapper.get('[data-test="excluded-account-option-202"]').trigger('click')
+    await findButtonByText(wrapper, 'admin.riskControl.saveConfig').trigger('click')
+    await flushPromises()
+
+    expect(updateConfig).toHaveBeenCalledWith(
+      expect.objectContaining({
+        all_groups: false,
+        group_ids: [1, 2],
+        excluded_account_ids: [101, 202],
+      })
+    )
+    wrapper.unmount()
   })
 })
