@@ -1233,7 +1233,9 @@ export default {
         searchEmpty: '没有匹配的账号',
         fallback: '回退到普通调度',
         fallbackHint: '固定账号无法提供模型时，回退到普通账号调度。',
-        selectAtLeastOne: '至少选择一个账号'
+        selectAtLeastOne: '至少选择一个账号',
+        keepHiddenAutoModes: '保留上游隐藏的 Codex 自动模式',
+        keepHiddenAutoModesHint: '保留 codex-auto-review 等上游已在模型选择器中隐藏的自动模式，不再移除。Codex 将使用专用审查模型完成自动审批；上游清单没有其他改动时可沿用上游 ETag。默认关闭。'
       },
       compositeRoutes: {
         action: '路由',
