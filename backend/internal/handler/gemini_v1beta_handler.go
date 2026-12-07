@@ -88,6 +88,13 @@ func (h *GatewayHandler) GeminiV1BetaListModels(c *gin.Context) {
 		googleError(c, http.StatusBadRequest, "API key group platform is not gemini")
 		return
 	}
+
+	listQuery, err := service.ParseGeminiListModelsQuery(c.Query("pageSize"), c.Query("pageToken"))
+	if err != nil {
+		googleError(c, http.StatusBadRequest, err.Error())
+		return
+	}
+
 	filterAndWriteModels := func(value any, platform string) bool {
 		body, err := json.Marshal(value)
 		if err != nil {
@@ -169,7 +176,7 @@ func (h *GatewayHandler) GeminiV1BetaListModels(c *gin.Context) {
 		return
 	}
 
-	res, err := h.geminiCompatService.ForwardListModels(c.Request.Context(), account)
+	res, err := h.geminiCompatService.ForwardListModelsWithQuery(c.Request.Context(), account, listQuery)
 	if err != nil {
 		googleError(c, http.StatusBadGateway, err.Error())
 		return
@@ -178,12 +185,14 @@ func (h *GatewayHandler) GeminiV1BetaListModels(c *gin.Context) {
 		filterAndWriteModels(gemini.ModelsListResponse{Models: mergeGeminiModelLists(gemini.DefaultModels(), agModels)}, service.PlatformGemini)
 		return
 	}
-	if res.StatusCode == http.StatusOK && len(agModels) > 0 {
+	// 仅在首页附加混合分组内的 Antigravity 模型，避免后续分页重复追加。
+	if res.StatusCode == http.StatusOK && len(agModels) > 0 && listQuery.PageToken == "" {
 		if merged, ok := appendUpstreamGeminiModels(res.Body, agModels); ok {
 			res.Body = merged
 		}
 	}
-	if apiKey.Group != nil && apiKey.Group.ModelAllowlistEnabled() {
+
+	if res.StatusCode == http.StatusOK && apiKey.Group != nil && apiKey.Group.ModelAllowlistEnabled() {
 		if filtered, dropped, ok := filterUpstreamGeminiModelsBody(res.Body, apiKey.Group.ModelAllowlist); ok && dropped {
 			res.Body = filtered
 		}

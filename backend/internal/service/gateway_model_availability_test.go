@@ -276,6 +276,47 @@ func TestOpenAIDiagnoseModelAvailability_AllMappedPathsBlocked(t *testing.T) {
 	require.True(t, diag.PolicyBlocked, "all configured paths were removed by the local blocklist")
 }
 
+// 官方 v0.2.28 给无可用账号诊断加了按请求上下文键控的进程内缓存。二改的策略归因
+// 取决于请求绑定的黑名单，不同策略下的诊断结果不得互相串用。
+func TestModelAvailabilityDiagnosisCacheSeparatesGroupModelPolicies(t *testing.T) {
+	groupID := int64(56)
+	repo := &mockAccountRepoForPlatform{
+		accounts: []Account{{
+			ID: 1, Platform: PlatformOpenAI, Type: AccountTypeAPIKey, Status: StatusActive, Schedulable: true,
+			AccountGroups: []AccountGroup{{GroupID: groupID}},
+			Credentials:   map[string]any{"model_mapping": map[string]any{"public-model": "gpt-5.4-mini"}},
+		}},
+		accountsByID: map[int64]*Account{},
+	}
+	blocked := WithCurrentGroupModelAccess(context.Background(), &Group{ModelsListConfig: GroupModelsListConfig{
+		BlockedModels: []string{"gpt-5.4-mini"},
+	}})
+	unblocked := WithCurrentGroupModelAccess(context.Background(), &Group{})
+
+	t.Run("openai", func(t *testing.T) {
+		svc := &OpenAIGatewayService{accountRepo: repo, cfg: testConfig()}
+
+		diag := svc.DiagnoseModelAvailabilityForPlatform(blocked, &groupID, "public-model", PlatformOpenAI)
+		require.False(t, diag.HasModelSupport)
+		require.True(t, diag.PolicyBlocked)
+
+		diag = svc.DiagnoseModelAvailabilityForPlatform(unblocked, &groupID, "public-model", PlatformOpenAI)
+		require.True(t, diag.HasModelSupport, "a diagnosis made under another policy must not be reused")
+		require.False(t, diag.PolicyBlocked)
+	})
+	t.Run("gateway", func(t *testing.T) {
+		svc := &GatewayService{accountRepo: repo, cfg: testConfig()}
+
+		diag := svc.DiagnoseModelAvailabilityForPlatform(blocked, &groupID, "public-model", PlatformOpenAI)
+		require.False(t, diag.HasModelSupport)
+		require.True(t, diag.PolicyBlocked)
+
+		diag = svc.DiagnoseModelAvailabilityForPlatform(unblocked, &groupID, "public-model", PlatformOpenAI)
+		require.True(t, diag.HasModelSupport, "a diagnosis made under another policy must not be reused")
+		require.False(t, diag.PolicyBlocked)
+	})
+}
+
 func TestOpenAIDiagnoseModelAvailability_ContinuesAfterBlockedMappedPath(t *testing.T) {
 	groupID := int64(52)
 	repo := &mockAccountRepoForPlatform{
@@ -420,6 +461,86 @@ func TestFilterModelsByGroupAccessHidesHaikuWhenMessagesTargetIsBlocked(t *testi
 	models := svc.FilterModelsByGroupAccess(ctx, &groupID, PlatformOpenAI, []string{"claude-haiku-4-5", "gpt-5.6-sol"})
 
 	require.Equal(t, []string{"gpt-5.6-sol"}, models)
+}
+
+// compositePoolModelsListService 构建模型归属解析为官方 v0.2.28 账号池（无单一目标
+// 平台）的组合分组，分组带有非空黑名单以启用模型列表过滤。
+func compositePoolModelsListService(groupID int64, candidates []string, accounts ...Account) (*GatewayService, context.Context) {
+	group := &Group{
+		ID:               groupID,
+		Platform:         PlatformComposite,
+		ModelsListConfig: GroupModelsListConfig{BlockedModels: []string{"unused-blocked-model"}},
+	}
+	for i := range accounts {
+		accounts[i].Type = AccountTypeAPIKey
+		accounts[i].Status = StatusActive
+		accounts[i].Schedulable = true
+		accounts[i].AccountGroups = []AccountGroup{{GroupID: groupID}}
+	}
+	resolver := NewCompositeRouteResolver(nil)
+	resolver.SetModelOwnershipResolver(func(context.Context, int64, string) (CompositeModelOwnership, error) {
+		return CompositeModelOwnership{
+			Matched:               true,
+			CandidatePlatforms:    candidates,
+			RequiredClaimStrength: CompositeClaimExplicit,
+		}, nil
+	})
+	svc := &GatewayService{
+		accountRepo:       &mockAccountRepoForPlatform{accounts: accounts, accountsByID: map[int64]*Account{}},
+		groupRepo:         &groupRepoStubForAdmin{getByIDByID: map[int64]*Group{groupID: group}},
+		cfg:               testConfig(),
+		compositeResolver: resolver,
+	}
+	return svc, WithCurrentGroupModelAccess(context.Background(), group)
+}
+
+func mappedAccount(id int64, platform string, model string) Account {
+	return Account{ID: id, Platform: platform, Credentials: map[string]any{
+		"model_mapping": map[string]any{model: model},
+	}}
+}
+
+// 账号池决策没有单一目标平台：按候选池中可服务 /v1beta 的平台诊断，只有 OpenAI
+// 账号支持的模型不能留在 Gemini 列表里。
+func TestFilterModelsByGroupAccessDiagnosesCompositePoolOnGeminiCapableCandidates(t *testing.T) {
+	groupID := int64(54)
+	svc, ctx := compositePoolModelsListService(groupID,
+		[]string{PlatformGemini, PlatformOpenAI},
+		mappedAccount(1, PlatformOpenAI, "pool-openai-only"),
+		mappedAccount(2, PlatformGemini, "pool-gemini-served"),
+	)
+
+	models := svc.FilterModelsByGroupAccess(ctx, &groupID, PlatformGemini, []string{"pool-openai-only", "pool-gemini-served"})
+
+	require.Equal(t, []string{"pool-gemini-served"}, models)
+}
+
+// 候选池里没有可服务 /v1beta 的平台时退回列表平台诊断，与升级前未解析模型的行为
+// 一致：由 Gemini 账号池诊断，只有 OpenAI 账号支持的模型被隐藏，而不是因空诊断入
+// 参被保留；分组里完全没有 Gemini 账号时与升级前一样不做支持性隐藏。
+func TestFilterModelsByGroupAccessFallsBackToListingPlatformForPoolWithoutGeminiCandidate(t *testing.T) {
+	groupID := int64(55)
+	ctx := WithCurrentGroupModelAccess(context.Background(), &Group{
+		ID:               groupID,
+		Platform:         PlatformComposite,
+		ModelsListConfig: GroupModelsListConfig{BlockedModels: []string{"unused-blocked-model"}},
+	})
+
+	withGeminiAccount, _ := compositePoolModelsListService(groupID,
+		[]string{PlatformOpenAI, PlatformDeepseek},
+		mappedAccount(1, PlatformOpenAI, "pool-openai-only"),
+		mappedAccount(2, PlatformGemini, "gemini-other"),
+	)
+	withoutGeminiAccount, _ := compositePoolModelsListService(groupID,
+		[]string{PlatformOpenAI, PlatformDeepseek},
+		mappedAccount(1, PlatformOpenAI, "pool-openai-only"),
+	)
+
+	models := withGeminiAccount.FilterModelsByGroupAccess(ctx, &groupID, PlatformGemini, []string{"pool-openai-only", "gemini-other"})
+	require.Equal(t, []string{"gemini-other"}, models)
+
+	models = withoutGeminiAccount.FilterModelsByGroupAccess(ctx, &groupID, PlatformGemini, []string{"pool-openai-only"})
+	require.Equal(t, []string{"pool-openai-only"}, models)
 }
 
 func retryAfterTestAccount(id int64, platform string, groupID int64, cooldown time.Duration) Account {

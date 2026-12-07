@@ -24,18 +24,34 @@ import (
 
 // Cancel rate limit configuration constants.
 const (
-	rateLimitUnitDay            = "day"
-	rateLimitUnitMinute         = "minute"
-	rateLimitUnitHour           = "hour"
-	rateLimitModeFixed          = "fixed"
-	checkPaidResultAlreadyPaid  = "already_paid"
-	checkPaidResultCancelled    = "cancelled"
+	rateLimitUnitDay           = "day"
+	rateLimitUnitMinute        = "minute"
+	rateLimitUnitHour          = "hour"
+	rateLimitModeFixed         = "fixed"
+	checkPaidResultAlreadyPaid = "already_paid"
+	checkPaidResultCancelled   = "cancelled"
+	// checkPaidResultQueryFailed means the upstream status is unknown: the
+	// order may already be paid, so expiry must not close it yet.
+	checkPaidResultQueryFailed  = "query_failed"
 	checkPaidResultUnpaid       = "unpaid"
 	checkPaidResultUnavailable  = "unavailable"
 	checkPaidResultInvalid      = "invalid"
 	checkPaidResultManualReview = "manual_review"
 
 	paymentOrderReconcileLimit = 20
+
+	// paymentExpiryQueryRetryWindow bounds how long the expiry job keeps a
+	// timed-out order pending while the upstream status query keeps failing.
+	// After it the order expires anyway; a late success webhook still
+	// recovers it.
+	paymentExpiryQueryRetryWindow = time.Hour
+
+	// paymentLateReconcileWindow bounds how far back reconciliation looks for
+	// expired or cancelled orders whose success notification was missed. It
+	// keeps the five-minute scope the former official grace constant gave it;
+	// that constant is gone because a verified late payment now recovers an
+	// expired order no matter when it expired.
+	paymentLateReconcileWindow = 5 * time.Minute
 )
 
 type checkPaidOptions struct {
@@ -143,6 +159,14 @@ func (s *PaymentService) cancelCore(ctx context.Context, o *dbent.PaymentOrder, 
 		switch s.checkPaid(ctx, o) {
 		case checkPaidResultAlreadyPaid:
 			return checkPaidResultAlreadyPaid, nil
+		case checkPaidResultQueryFailed:
+			if fs == OrderStatusExpired && time.Since(o.ExpiresAt) < paymentExpiryQueryRetryWindow {
+				return checkPaidResultQueryFailed, nil
+			}
+			// Past the retry window the order must not stay pending forever:
+			// an unknown upstream status degrades to the provider-unavailable
+			// local fallback below.
+			fallthrough
 		case checkPaidResultUnavailable:
 			// A provider outage must not leave local orders and reserved inventory
 			// stuck forever. Continue with the conditional local transition; late
@@ -254,7 +278,7 @@ func (s *PaymentService) checkPaidWithOptions(ctx context.Context, o *dbent.Paym
 	finishProviderCall()
 	if err != nil {
 		slog.Warn("query upstream failed", "orderID", o.ID, "error", err)
-		return checkPaidResultUnavailable
+		return checkPaidResultQueryFailed
 	}
 	if resp == nil {
 		slog.Warn("query upstream returned empty response", "orderID", o.ID, "queryRef", queryRef)
@@ -623,7 +647,7 @@ func (s *PaymentService) ReconcilePendingPaymentOrders(ctx context.Context) (int
 	lateOrders, err := s.entClient.PaymentOrder.Query().
 		Where(
 			paymentorder.StatusIn(OrderStatusExpired, OrderStatusCancelled),
-			paymentorder.UpdatedAtGTE(now.Add(-paymentGraceMinutes*time.Minute)),
+			paymentorder.UpdatedAtGTE(now.Add(-paymentLateReconcileWindow)),
 		).
 		Order(dbent.Asc(paymentorder.FieldUpdatedAt)).
 		Limit(paymentOrderReconcileLimit).
@@ -665,7 +689,7 @@ func (s *PaymentService) ReconcilePendingPaymentOrders(ctx context.Context) (int
 		switch result {
 		case checkPaidResultAlreadyPaid:
 			recovered++
-		case checkPaidResultUnavailable, checkPaidResultInvalid:
+		case checkPaidResultUnavailable, checkPaidResultQueryFailed, checkPaidResultInvalid:
 			slog.Warn("payment order reconciliation deferred", "orderID", order.ID, "status", order.Status)
 		}
 	}
@@ -743,6 +767,10 @@ func (s *PaymentService) ExpireTimedOutOrders(ctx context.Context) (int, error) 
 		}
 		if outcome == checkPaidResultAlreadyPaid {
 			slog.Info("order was paid during expiry", "orderID", o.ID)
+			continue
+		}
+		if outcome == checkPaidResultQueryFailed {
+			slog.Warn("upstream query failed, keeping order pending for the next expiry run", "orderID", o.ID)
 			continue
 		}
 		if outcome == checkPaidResultUnavailable || outcome == checkPaidResultInvalid {

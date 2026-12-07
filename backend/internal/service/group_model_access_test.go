@@ -3,9 +3,12 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/Wei-Shaw/sub2api/internal/custom/groupmodelaccess"
+	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
 
@@ -176,6 +179,47 @@ func TestFilterCodexModelsManifestRemovesBlockedPublicSlugWithoutSelectedAccount
 	require.True(t, changed)
 	require.NotContains(t, string(filtered), "public-blocked")
 	require.Contains(t, string(filtered), "public-allowed")
+}
+
+// policyRequestContext wraps a request context the way a gin handler sees it.
+func policyRequestContext(ctx context.Context) *gin.Context {
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodGet, "/v1/models", nil).WithContext(ctx)
+	return c
+}
+
+func TestCodexModelsManifestPolicyETagIgnoresValidatorUnderPolicy(t *testing.T) {
+	require.Equal(t, `"etag"`, CodexModelsManifestPolicyETag(policyRequestContext(context.Background()), `"etag"`))
+
+	blocked := WithCurrentGroupModelAccess(context.Background(), &Group{ModelsListConfig: GroupModelsListConfig{
+		BlockedModels: []string{"public-blocked"},
+	}})
+	require.Empty(t, CodexModelsManifestPolicyETag(policyRequestContext(blocked), `"etag"`), "the source validator predates the policy")
+}
+
+func TestApplyCodexModelsManifestPolicyRewritesBodyAndClearsETag(t *testing.T) {
+	blocked := WithCurrentGroupModelAccess(context.Background(), &Group{ModelsListConfig: GroupModelsListConfig{
+		BlockedModels: []string{"public-blocked"},
+	}})
+	manifest := &OpenAIModelsResponse{
+		Body: []byte(`{"models":[{"slug":"public-blocked"},{"slug":"public-allowed"}],"version":1}`),
+		ETag: `"source-etag"`,
+	}
+
+	require.True(t, ApplyCodexModelsManifestPolicy(policyRequestContext(blocked), manifest))
+	require.NotContains(t, string(manifest.Body), "public-blocked")
+	require.Contains(t, string(manifest.Body), "public-allowed")
+	require.Empty(t, manifest.ETag)
+
+	// Without a policy the manifest, and therefore its validator, stays intact.
+	untouched := &OpenAIModelsResponse{Body: []byte(`{"models":[{"slug":"m"}]}`), ETag: `"etag"`}
+	require.True(t, ApplyCodexModelsManifestPolicy(policyRequestContext(context.Background()), untouched))
+	require.Equal(t, `"etag"`, untouched.ETag)
+	require.JSONEq(t, `{"models":[{"slug":"m"}]}`, string(untouched.Body))
+
+	// An invalid body is reported instead of being served unfiltered.
+	broken := &OpenAIModelsResponse{Body: []byte(`not-json`), ETag: `"etag"`}
+	require.False(t, ApplyCodexModelsManifestPolicy(policyRequestContext(blocked), broken))
 }
 
 func TestGeminiAndAntigravityFinalGuardsBlockMappedTargets(t *testing.T) {
