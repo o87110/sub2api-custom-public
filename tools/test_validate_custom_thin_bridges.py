@@ -626,6 +626,89 @@ class ThinBridgeContractTests(unittest.TestCase):
             ],
         )
 
+    def test_v0228_binds_reviewed_custom_deltas_to_the_exact_vendor(self) -> None:
+        vendor = "aa5d53fe81509314f371d53e3b3aa6495ac88b00"
+        gemini_path = "backend/internal/service/gemini_chat_completions_compat_service.go"
+        retired_owner = ("forwardClaudeBodyAsChatCompletions", "enforceResolvedModelAccess")
+        renamed_owner = ("forwardClaudeBodyAsOpenAI", "enforceResolvedModelAccess")
+        guard = (
+            "forwardClaudeBodyAsOpenAI",
+            "if err := enforceResolvedModelAccess(ctx, c, mappedModel); err != nil {",
+        )
+        # The official forwarder rename moves the guard registration with it;
+        # the retired owner is neither approved nor carried over for v0.2.28.
+        self.assertEqual(
+            validator.BASELINE_DELEGATE_VIEW_CALL_DELTAS[(vendor, gemini_path)],
+            (renamed_owner,),
+        )
+        self.assertIn(
+            guard,
+            validator.BASELINE_DELEGATE_VIEW_CONTROL[(vendor, gemini_path)],
+        )
+        self.assertNotIn(
+            retired_owner,
+            validator.BASELINE_DELEGATE_VIEW_CALL_DELTAS[(vendor, gemini_path)],
+        )
+        # Defaults keep their historical owner: only the exact Vendor identity
+        # carries the renamed registration.
+        self.assertIn(
+            retired_owner,
+            validator.APPROVED_DELEGATE_VIEW_CALL_DELTAS[gemini_path],
+        )
+        self.assertNotIn(
+            renamed_owner,
+            validator.APPROVED_DELEGATE_VIEW_CALL_DELTAS[gemini_path],
+        )
+
+        cache_key_call = (
+            "DiagnoseModelAvailabilityForPlatform",
+            "groupmodelaccess.AccessCacheKey",
+        )
+        model_availability_paths = {
+            "backend/internal/service/gateway_model_availability.go",
+            "backend/internal/service/openai_gateway_model_availability.go",
+        }
+        for availability_path in sorted(model_availability_paths):
+            baseline_calls = validator.BASELINE_DELEGATE_VIEW_CALL_DELTAS[
+                (vendor, availability_path)
+            ].count(cache_key_call)
+            self.assertEqual(
+                (baseline_calls, validator.APPROVED_DELEGATE_VIEW_CALL_DELTAS[
+                    availability_path
+                ].count(cache_key_call)),
+                (1, 0),
+            )
+
+        codex_path = "backend/internal/handler/openai_codex_models_handler.go"
+        codex_baseline_calls = validator.BASELINE_DELEGATE_VIEW_CALL_DELTAS[
+            (vendor, codex_path)
+        ]
+        codex_default_calls = validator.APPROVED_DELEGATE_VIEW_CALL_DELTAS[codex_path]
+        for call in (
+            ("writeLocalCodexModelsFallback", "service.CodexModelsManifestPolicyETag"),
+            ("writeLocalCodexModelsFallback", "service.ApplyCodexModelsManifestPolicy"),
+        ):
+            self.assertEqual(
+                (codex_baseline_calls.count(call), codex_default_calls.count(call)),
+                (1, 0),
+            )
+        fallback_guard = (
+            "writeLocalCodexModelsFallback",
+            "if !configured || manifest == nil || !service.ApplyCodexModelsManifestPolicy(c, manifest) {",
+        )
+        self.assertEqual(
+            (
+                validator.BASELINE_DELEGATE_VIEW_CONTROL[(vendor, codex_path)].count(fallback_guard),
+                validator.APPROVED_DELEGATE_VIEW_CONTROL[codex_path].count(fallback_guard),
+            ),
+            (1, 0),
+        )
+        # Nothing else is registered for this Vendor identity.
+        self.assertEqual(
+            {path for commit, path in validator.BASELINE_DELEGATE_VIEW_CALL_DELTAS if commit == vendor},
+            {gemini_path, codex_path} | model_availability_paths,
+        )
+
     def test_v024_groups_view_binds_official_column_slice_calls(self) -> None:
         calls = validator.APPROVED_DELEGATE_VIEW_CALL_DELTAS[
             "frontend/src/views/admin/GroupsView.vue"
