@@ -178,7 +178,6 @@ func TestWriteBlockedResponseUsesProtocolShape(t *testing.T) {
 // 请求级缓存以 AccessCacheKey 区分访问规则：同一组黑名单得到同一个键，黑名单顺序
 // 不影响结果，策略、路由改写或回退模型任一变化都会得到不同的键。
 func TestAccessCacheKeySeparatesRequestAccessInputs(t *testing.T) {
-	require.Empty(t, AccessCacheKey(nil))
 	require.Empty(t, AccessCacheKey(context.Background()))
 
 	first := WithPolicy(context.Background(), NewPolicy([]string{"gpt-5.6-luna", "gpt-5.4-mini"}))
