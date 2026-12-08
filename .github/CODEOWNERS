@@ -28,6 +28,9 @@
 /backend/ent/** @o87110
 /backend/internal/config/config.go @o87110
 /backend/internal/custom/** @o87110
+/backend/internal/handler/composite_pool_audit_r6_test.go @o87110
+/backend/internal/handler/composite_pool_audit_r7_test.go @o87110
+/backend/internal/handler/composite_pr7114_regression_test.go @o87110
 /backend/internal/handler/wire.go @o87110
 /backend/internal/handler/setting_handler_public_test.go @o87110
 /backend/internal/handler/api_key_handler.go @o87110

@@ -7113,6 +7113,69 @@ for _rules in (BASELINE_DELEGATE_VIEW_CALL_DELTAS, BASELINE_DELEGATE_VIEW_CONTRO
             _rules[(_v0225_vendor_commit, _bridge_path)] = _old_rules
 
 
+# Official v0.2.28 moved the Custom Gemini final-model guard into the renamed
+# protocol-neutral forwarder, gave the no-account diagnosis a request-scoped
+# cache whose key must separate Custom policies, made composite account pools
+# reach the Gemini model list, and added a local Codex fallback manifest that
+# must honor the final-model policy. Only these exact reviewed deltas are
+# registered for the new Vendor identity; defaults and older baselines keep
+# their exact scope.
+_v0228_vendor_commit = "aa5d53fe81509314f371d53e3b3aa6495ac88b00"
+BASELINE_DELEGATE_VIEW_CALL_DELTAS[(
+    _v0228_vendor_commit,
+    "backend/internal/service/gemini_chat_completions_compat_service.go",
+)] = _approved_call_deltas(
+    ("forwardClaudeBodyAsOpenAI", {
+        "enforceResolvedModelAccess": 1,
+    }),
+)
+BASELINE_DELEGATE_VIEW_CONTROL[(
+    _v0228_vendor_commit,
+    "backend/internal/service/gemini_chat_completions_compat_service.go",
+)] = (
+    ("forwardClaudeBodyAsOpenAI", "if err := enforceResolvedModelAccess(ctx, c, mappedModel); err != nil {"),
+)
+for _model_availability_path in (
+    "backend/internal/service/gateway_model_availability.go",
+    "backend/internal/service/openai_gateway_model_availability.go",
+):
+    BASELINE_DELEGATE_VIEW_CALL_DELTAS[(
+        _v0228_vendor_commit,
+        _model_availability_path,
+    )] = _reviewed_baseline_delta(
+        APPROVED_DELEGATE_VIEW_CALL_DELTAS[_model_availability_path],
+        add=(
+            ("DiagnoseModelAvailabilityForPlatform", "groupmodelaccess.AccessCacheKey"),
+        ),
+    )
+BASELINE_DELEGATE_VIEW_CALL_DELTAS[(
+    _v0228_vendor_commit,
+    "backend/internal/handler/openai_codex_models_handler.go",
+)] = _reviewed_baseline_delta(
+    APPROVED_DELEGATE_VIEW_CALL_DELTAS[
+        "backend/internal/handler/openai_codex_models_handler.go"
+    ],
+    add=(
+        ("writeLocalCodexModelsFallback", "service.CodexModelsManifestPolicyETag"),
+        ("writeLocalCodexModelsFallback", "service.ApplyCodexModelsManifestPolicy"),
+    ),
+)
+BASELINE_DELEGATE_VIEW_CONTROL[(
+    _v0228_vendor_commit,
+    "backend/internal/handler/openai_codex_models_handler.go",
+)] = _reviewed_baseline_delta(
+    APPROVED_DELEGATE_VIEW_CONTROL[
+        "backend/internal/handler/openai_codex_models_handler.go"
+    ],
+    add=(
+        (
+            "writeLocalCodexModelsFallback",
+            "if !configured || manifest == nil || !service.ApplyCodexModelsManifestPolicy(c, manifest) {",
+        ),
+    ),
+)
+
+
 FUNCTION_START_PATTERNS = (
 
 
