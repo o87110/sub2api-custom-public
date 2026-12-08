@@ -191,6 +191,13 @@ v0.2.27 相同，8 个随官方增量和评审过的冲突解决变化。校验�
 最低余额 loader 进入 sync/gate 保护模式与 CODEOWNERS。预算、登记与工作流均先独立合入
 可信 `main`，升级 PR 再合入该提交。
 
+官方 v0.2.28 合并后 `main` CI 补录一项：新增的 Codex 回退清单回归用例
+`backend/internal/handler/custom_codex_models_fallback_test.go` 进入 sync/gate 保护模式与
+CODEOWNERS。`deploy/tests/upstream-sync-safety-test.sh` 在 `upgrade/*` 分支上只按
+`origin/main` 反查测试覆盖，升级分支新增的非 custom 目录测试要到合并后才被检查，因此
+升级前应在普通分支名下用同一提交再跑一遍。补录不修改业务实现；生产发布等待补录后的
+准确 `main` 提交通过 CI，已有 Vendor Tag 不移动。
+
 官方 v0.2.24 的薄桥预算按官方提交
 `5c2982a81b46e2142d0143d2f83c1ce9c4da1d24` 精确登记 `gateway_handler.go` 的语义移植
 预算 `+22/-15`：官方 Anthropic 长上下文模型扩展整体并入二改 nil 防御外壳后，相对新
