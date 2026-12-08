@@ -1107,7 +1107,10 @@ func TestExpireTimedOutOrderFallsBackWhenPaymentProviderUnavailable(t *testing.T
 		SetPaymentTradeNo("").
 		SetOrderType(payment.OrderTypeBalance).
 		SetStatus(OrderStatusPending).
-		SetExpiresAt(time.Now().Add(-time.Minute)).
+		// The official retry window keeps a freshly timed-out order pending
+		// while the upstream query fails; the Custom fallback under test
+		// applies once that window has elapsed, so orders are never stuck.
+		SetExpiresAt(time.Now().Add(-paymentExpiryQueryRetryWindow - time.Minute)).
 		SetClientIP("127.0.0.1").
 		SetSrcHost("api.example.com").
 		Save(ctx)
@@ -1648,6 +1651,17 @@ func gmpayLifecycleInventoryFixture(t *testing.T, client *dbent.Client, outTrade
 	return order, plan
 }
 
+// gmpayOutdateQueryRetryWindow moves an already-expired order past the
+// official upstream-query retry window: a sweep under a query outage is then
+// held back only by the persisted protective hold, never by that window.
+func gmpayOutdateQueryRetryWindow(t *testing.T, client *dbent.Client, order *dbent.PaymentOrder) {
+	t.Helper()
+	_, err := client.PaymentOrder.UpdateOneID(order.ID).
+		SetExpiresAt(time.Now().Add(-paymentExpiryQueryRetryWindow - time.Minute)).
+		Save(context.Background())
+	require.NoError(t, err)
+}
+
 // gmpayLifecycleFixture wires a GMPay order to a stub provider through the
 // real instance path (snapshot orders never fall back to the registry).
 func gmpayLifecycleFixture(t *testing.T, client *dbent.Client, outTradeNo, tradeNo string) *dbent.PaymentOrder {
@@ -1797,6 +1811,7 @@ func TestGmpayManualReviewHoldSurvivesQueryOutage(t *testing.T) {
 	// local transition held instead of expiring/cancelling the order.
 	provider.resp = nil
 	provider.queryErr = fmt.Errorf("upstream unreachable")
+	gmpayOutdateQueryRetryWindow(t, client, order)
 	expired, err = svc.ExpireTimedOutOrders(ctx)
 	require.NoError(t, err)
 	require.Equal(t, 0, expired)
@@ -1864,10 +1879,7 @@ func TestGmpayManualReviewHoldReentryPersists(t *testing.T) {
 	require.True(t, held)
 
 	// Now expire the order and simulate a query outage: protection holds.
-	_, err = client.PaymentOrder.UpdateOneID(order.ID).
-		SetExpiresAt(time.Now().Add(-time.Minute)).
-		Save(ctx)
-	require.NoError(t, err)
+	gmpayOutdateQueryRetryWindow(t, client, order)
 	provider.resp = nil
 	provider.queryErr = fmt.Errorf("upstream unreachable")
 
@@ -1912,6 +1924,7 @@ func TestGmpayQueryPaidHoldSurvivesOutage(t *testing.T) {
 	// order and its reserved inventory from the local expiry path.
 	provider.resp = nil
 	provider.queryErr = fmt.Errorf("upstream unreachable")
+	gmpayOutdateQueryRetryWindow(t, client, order)
 
 	expired, err := svc.ExpireTimedOutOrders(ctx)
 	require.NoError(t, err)
@@ -1999,6 +2012,7 @@ func TestGmpayHoldReadFailureKeepsProtection(t *testing.T) {
 		return false, "", fmt.Errorf("audit storage unavailable")
 	}
 	defer func() { gmpayReadProtectiveHold = originalRead }()
+	gmpayOutdateQueryRetryWindow(t, client, order)
 
 	expired, err := svc.ExpireTimedOutOrders(ctx)
 	require.NoError(t, err)
@@ -2103,4 +2117,61 @@ func TestGmpayProtectiveReleaseRequiresCurrentEvidence(t *testing.T) {
 			assertGmpayOrderAndInventoryUntouched(t, client, svc, order, plan)
 		})
 	}
+}
+
+// Reproduces a production incident: the upstream status query failed with
+// "connection reset by peer" right at expiry, and the order was expired
+// without knowing whether it had been paid.
+func TestExpireTimedOutOrdersKeepsOrderPendingWhenUpstreamQueryFails(t *testing.T) {
+	ctx := context.Background()
+	client := newPaymentOrderLifecycleTestClient(t)
+
+	user, err := client.User.Create().
+		SetEmail("expire-query-failed@example.com").
+		SetPasswordHash("hash").
+		SetUsername("expire-query-failed-user").
+		Save(ctx)
+	require.NoError(t, err)
+
+	createOrder := func(outTradeNo string, expiresAt time.Time) *dbent.PaymentOrder {
+		order, err := client.PaymentOrder.Create().
+			SetUserID(user.ID).
+			SetUserEmail(user.Email).
+			SetUserName(user.Username).
+			SetAmount(100).
+			SetPayAmount(100).
+			SetFeeRate(0).
+			SetRechargeCode("RC-" + outTradeNo).
+			SetOutTradeNo(outTradeNo).
+			SetPaymentType(payment.TypeAlipay).
+			SetPaymentTradeNo("").
+			SetOrderType(payment.OrderTypeBalance).
+			SetStatus(OrderStatusPending).
+			SetExpiresAt(expiresAt).
+			SetClientIP("127.0.0.1").
+			SetSrcHost("api.example.com").
+			Save(ctx)
+		require.NoError(t, err)
+		return order
+	}
+	justTimedOut := createOrder("sub2_expire_query_failed_recent", time.Now().Add(-time.Minute))
+	longTimedOut := createOrder("sub2_expire_query_failed_old", time.Now().Add(-paymentExpiryQueryRetryWindow-time.Minute))
+
+	registry := payment.NewRegistry()
+	provider := &paymentOrderLifecycleQueryProvider{queryErr: errors.New("read: connection reset by peer")}
+	registry.Register(provider)
+	svc := &PaymentService{entClient: client, registry: registry, providersLoaded: true}
+
+	expired, err := svc.ExpireTimedOutOrders(ctx)
+	require.NoError(t, err)
+	require.Equal(t, 1, expired)
+	require.Zero(t, provider.cancelCalls, "an order whose upstream status is unknown must not be closed upstream")
+
+	reloaded, err := client.PaymentOrder.Get(ctx, justTimedOut.ID)
+	require.NoError(t, err)
+	require.Equal(t, OrderStatusPending, reloaded.Status, "a failed upstream query must not expire the order")
+
+	reloaded, err = client.PaymentOrder.Get(ctx, longTimedOut.ID)
+	require.NoError(t, err)
+	require.Equal(t, OrderStatusExpired, reloaded.Status, "after the retry window the order expires anyway")
 }

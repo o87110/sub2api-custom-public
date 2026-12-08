@@ -9,6 +9,7 @@ import (
 	"mime"
 	"mime/multipart"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -143,6 +144,30 @@ func FromContext(ctx context.Context) Policy {
 
 func BlocksContext(ctx context.Context, model string) bool {
 	return FromContext(ctx).Blocks(model)
+}
+
+// AccessCacheKey identifies the request-scoped access inputs: the blocklist and
+// the routing / fallback model rewrites. A request-scoped cache that keys on it
+// never reuses a result that was computed under different access rules. It
+// returns an empty string when no input is bound.
+func AccessCacheKey(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	policy := FromContext(ctx)
+	routingModel := RequestModel(ctx, "")
+	fallbackModel := FallbackModel(ctx)
+	if len(policy.models) == 0 && routingModel == "" && fallbackModel == "" {
+		return ""
+	}
+	entries := make([]string, 0, len(policy.models))
+	for model := range policy.models {
+		entries = append(entries, strconv.Quote(model))
+	}
+	sort.Strings(entries)
+	return ";access{policy=" + strings.Join(entries, ",") +
+		";routing=" + strconv.Quote(routingModel) +
+		";fallback=" + strconv.Quote(fallbackModel) + "}"
 }
 
 func Check(ctx context.Context, model string) error {

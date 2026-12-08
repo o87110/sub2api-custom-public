@@ -40,7 +40,7 @@ func NewChannelMonitorHandler(monitorService *service.ChannelMonitorService) *Ch
 
 type channelMonitorCreateRequest struct {
 	Name                     string            `json:"name" binding:"required,max=100"`
-	Provider                 string            `json:"provider" binding:"required,oneof=openai anthropic gemini grok antigravity kimi zhipu deepseek minimax opencode_go"`
+	Provider                 string            `json:"provider" binding:"required,oneof=openai anthropic gemini grok antigravity kimi zhipu deepseek minimax opencode_go ollama_cloud"`
 	APIMode                  string            `json:"api_mode" binding:"omitempty,oneof=chat_completions responses"`
 	Endpoint                 string            `json:"endpoint" binding:"omitempty,max=500"`
 	APIKey                   string            `json:"api_key" binding:"omitempty,max=2000"`
@@ -56,6 +56,7 @@ type channelMonitorCreateRequest struct {
 	ExtraHeaders             map[string]string `json:"extra_headers"`
 	BodyOverrideMode         string            `json:"body_override_mode" binding:"omitempty,oneof=off merge replace"`
 	BodyOverride             map[string]any    `json:"body_override"`
+
 	// CheckMode: probe（默认）/ quota / quota_probe。quota 模式 endpoint/api_key
 	// 可空（条件必填校验在 service 层按模式分支）。
 	CheckMode string `json:"check_mode" binding:"omitempty,oneof=probe quota quota_probe"`
@@ -65,7 +66,7 @@ type channelMonitorCreateRequest struct {
 
 type channelMonitorUpdateRequest struct {
 	Name                     *string            `json:"name" binding:"omitempty,max=100"`
-	Provider                 *string            `json:"provider" binding:"omitempty,oneof=openai anthropic gemini grok antigravity kimi zhipu deepseek minimax opencode_go"`
+	Provider                 *string            `json:"provider" binding:"omitempty,oneof=openai anthropic gemini grok antigravity kimi zhipu deepseek minimax opencode_go ollama_cloud"`
 	APIMode                  *string            `json:"api_mode" binding:"omitempty,oneof=chat_completions responses"`
 	Endpoint                 *string            `json:"endpoint" binding:"omitempty,max=500"`
 	APIKey                   *string            `json:"api_key" binding:"omitempty,max=2000"`
@@ -83,7 +84,8 @@ type channelMonitorUpdateRequest struct {
 	ExtraHeaders             *map[string]string `json:"extra_headers"`
 	BodyOverrideMode         *string            `json:"body_override_mode" binding:"omitempty,oneof=off merge replace"`
 	BodyOverride             *map[string]any    `json:"body_override"`
-	// CheckMode/AccountID：nil = 不更新；AccountID 指向 0 = 清空关联。
+
+	// CheckMode/AccountID:：nil = 不更新；AccountID 指向 0 = 清空关联。
 	CheckMode *string `json:"check_mode" binding:"omitempty,oneof=probe quota quota_probe"`
 	AccountID *int64  `json:"account_id"`
 }

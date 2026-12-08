@@ -703,33 +703,36 @@ var ErrRPMStatusUnavailable = infraerrors.New(http.StatusNotImplemented, "RPM_ST
 
 // adminServiceImpl implements AdminService
 type adminServiceImpl struct {
-	cfg                   *config.Config
-	userRepo              UserRepository
-	groupRepo             GroupRepository
-	groupDuplicateRepo    GroupDuplicateRepository
-	emptyGroupDeleteRepo  EmptyGroupDeleteRepository
-	accountRepo           AccountRepository
-	accountDuplicateRepo  AccountDuplicateRepository
-	accountBillingRepo    AccountBillingSettingsRepository
-	proxyRepo             ProxyRepository
-	apiKeyRepo            APIKeyRepository
-	redeemCodeRepo        RedeemCodeRepository
-	userGroupRateRepo     UserGroupRateRepository
-	userRPMCache          UserRPMCache
-	billingCacheService   *BillingCacheService
-	proxyProber           ProxyExitInfoProber
-	proxyLatencyCache     ProxyLatencyCache
-	authCacheInvalidator  APIKeyAuthCacheInvalidator
-	entClient             *dbent.Client // 用于开启数据库事务
-	settingService        *SettingService
-	defaultSubAssigner    DefaultSubscriptionAssigner
-	userSubRepo           UserSubscriptionRepository
-	privacyClientFactory  PrivacyClientFactory
-	runtimeBlocker        AccountRuntimeBlocker
-	affiliateService      adminRechargeAffiliateAccruer
-	compositeRouteRepo    CompositeModelRouteRepository
-	compositeResolver     *CompositeRouteResolver
-	channelRepo           ChannelRepository
+	cfg                  *config.Config
+	userRepo             UserRepository
+	groupRepo            GroupRepository
+	groupDuplicateRepo   GroupDuplicateRepository
+	emptyGroupDeleteRepo EmptyGroupDeleteRepository
+	accountRepo          AccountRepository
+	accountDuplicateRepo AccountDuplicateRepository
+	accountBillingRepo   AccountBillingSettingsRepository
+	proxyRepo            ProxyRepository
+	apiKeyRepo           APIKeyRepository
+	redeemCodeRepo       RedeemCodeRepository
+	userGroupRateRepo    UserGroupRateRepository
+	userRPMCache         UserRPMCache
+	billingCacheService  *BillingCacheService
+	proxyProber          ProxyExitInfoProber
+	proxyLatencyCache    ProxyLatencyCache
+	authCacheInvalidator APIKeyAuthCacheInvalidator
+	entClient            *dbent.Client // 用于开启数据库事务
+	settingService       *SettingService
+	defaultSubAssigner   DefaultSubscriptionAssigner
+	userSubRepo          UserSubscriptionRepository
+	privacyClientFactory PrivacyClientFactory
+	runtimeBlocker       AccountRuntimeBlocker
+	affiliateService     adminRechargeAffiliateAccruer
+	compositeRouteRepo   CompositeModelRouteRepository
+	compositeResolver    *CompositeRouteResolver
+	channelRepo          ChannelRepository
+	// B2-③ 保存期无价门禁用：ollama_cloud 账号保存时断言可出站模型名全部可定价。
+	// 生产 wire 注入；直接构造 struct 的单测可为 nil（门禁对 nil 跳过）。
+	billingService        *BillingService
 	userPlatformQuotaRepo UserPlatformQuotaRepository
 	// 分组平台变更后用来失效渠道缓存；可为 nil（缓存会在 TTL 到期后自然重建）
 	channelCacheInvalidator ChannelCacheInvalidator
@@ -775,36 +778,39 @@ func NewAdminService(
 	compositeResolver *CompositeRouteResolver,
 	channelRepo ChannelRepository,
 	channelCacheInvalidator ChannelCacheInvalidator,
+	billingService *BillingService,
 	userPlatformQuotaRepo UserPlatformQuotaRepository,
 ) AdminService {
 	return &adminServiceImpl{
-		cfg:                     cfg,
-		userRepo:                userRepo,
-		groupRepo:               groupRepo,
-		groupDuplicateRepo:      groupRepo,
-		emptyGroupDeleteRepo:    groupRepo,
-		accountRepo:             accountRepo,
-		accountDuplicateRepo:    accountRepo,
-		accountBillingRepo:      accountRepo,
-		proxyRepo:               proxyRepo,
-		apiKeyRepo:              apiKeyRepo,
-		redeemCodeRepo:          redeemCodeRepo,
-		userGroupRateRepo:       userGroupRateRepo,
-		userRPMCache:            userRPMCache,
-		billingCacheService:     billingCacheService,
-		proxyProber:             proxyProber,
-		proxyLatencyCache:       proxyLatencyCache,
-		authCacheInvalidator:    authCacheInvalidator,
-		entClient:               entClient,
-		settingService:          settingService,
-		defaultSubAssigner:      defaultSubAssigner,
-		userSubRepo:             userSubRepo,
-		privacyClientFactory:    privacyClientFactory,
-		runtimeBlocker:          runtimeBlocker,
-		affiliateService:        affiliateService,
-		compositeRouteRepo:      compositeRouteRepo,
-		compositeResolver:       compositeResolver,
-		channelRepo:             channelRepo,
+		cfg:                  cfg,
+		userRepo:             userRepo,
+		groupRepo:            groupRepo,
+		groupDuplicateRepo:   groupRepo,
+		emptyGroupDeleteRepo: groupRepo,
+		accountRepo:          accountRepo,
+		accountDuplicateRepo: accountRepo,
+		accountBillingRepo:   accountRepo,
+		proxyRepo:            proxyRepo,
+		apiKeyRepo:           apiKeyRepo,
+		redeemCodeRepo:       redeemCodeRepo,
+		userGroupRateRepo:    userGroupRateRepo,
+		userRPMCache:         userRPMCache,
+		billingCacheService:  billingCacheService,
+		proxyProber:          proxyProber,
+		proxyLatencyCache:    proxyLatencyCache,
+		authCacheInvalidator: authCacheInvalidator,
+		entClient:            entClient,
+		settingService:       settingService,
+		defaultSubAssigner:   defaultSubAssigner,
+		userSubRepo:          userSubRepo,
+		privacyClientFactory: privacyClientFactory,
+		runtimeBlocker:       runtimeBlocker,
+		affiliateService:     affiliateService,
+		compositeRouteRepo:   compositeRouteRepo,
+		compositeResolver:    compositeResolver,
+		channelRepo:          channelRepo,
+		billingService:       billingService,
+
 		channelCacheInvalidator: channelCacheInvalidator,
 		userPlatformQuotaRepo:   userPlatformQuotaRepo,
 	}

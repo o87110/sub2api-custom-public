@@ -153,3 +153,58 @@ func FilterCodexModelsManifest(
 	filteredBody, err := json.Marshal(envelope)
 	return filteredBody, true, err
 }
+
+// CodexModelsManifestPolicyETag returns the validator a manifest that was built
+// without the request policy may be served with. Its source ETag predates the
+// policy, so a request that carries a policy must never answer 304 from it.
+func CodexModelsManifestPolicyETag(c *gin.Context, ifNoneMatch string) string {
+	if c == nil || c.Request == nil || !groupmodelaccess.FromContext(c.Request.Context()).Empty() {
+		return ""
+	}
+	return ifNoneMatch
+}
+
+// ApplyCodexModelsManifestPolicy applies the final-model policy to a manifest
+// that was built without it. It reports false when the policy cannot be
+// evaluated, so the caller keeps the original upstream error.
+func ApplyCodexModelsManifestPolicy(c *gin.Context, manifest *OpenAIModelsResponse) bool {
+	if manifest == nil || manifest.NotModified {
+		return true
+	}
+	if c == nil || c.Request == nil {
+		return false
+	}
+	filteredBody, changed, err := FilterCodexModelsManifest(c.Request.Context(), nil, manifest.Body, nil, false)
+	if err != nil {
+		return false
+	}
+	if changed {
+		manifest.Body = filteredBody
+		manifest.ETag = ""
+	}
+	return true
+}
+
+// compositeModelsListScope derives the model-list diagnosis inputs for a
+// composite route decision. A single-target decision keeps its platform and
+// upstream model. An account-pool decision has no single target platform: it
+// carries the candidates that can serve the Gemini listing endpoint and keeps
+// the public model, because the pool picks the platform per selected account
+// and never rewrites the body model. A pool without such a candidate falls
+// back to the listing platform, which hides a model no Gemini-capable account
+// serves, the same as an unresolved model did before official v0.2.28.
+func compositeModelsListScope(ctx context.Context, listingPlatform, model string, decision CompositeRouteDecision) (context.Context, string, string) {
+	if !isCompositePoolDecision(decision) {
+		return groupmodelaccess.WithRequestModel(ctx, decision.UpstreamModel), decision.UpstreamModel, decision.TargetPlatform
+	}
+	candidates := make([]string, 0, len(decision.CandidatePlatforms))
+	for _, candidate := range decision.CandidatePlatforms {
+		if candidate == PlatformGemini || candidate == PlatformAntigravity {
+			candidates = append(candidates, candidate)
+		}
+	}
+	if len(candidates) == 0 {
+		return ctx, model, listingPlatform
+	}
+	return withCompositeRequiredClaimStrength(WithCompositeCandidatePlatforms(ctx, candidates), decision.RequiredClaimStrength), model, ""
+}
