@@ -709,6 +709,43 @@ class ThinBridgeContractTests(unittest.TestCase):
             {gemini_path, codex_path} | model_availability_paths,
         )
 
+    def test_v0229_binds_the_official_policy_denied_call_to_the_exact_vendor(self) -> None:
+        vendor = "b0d97176144fddc6e860a011bb43e10397650165"
+        raw_path = "backend/internal/service/openai_gateway_chat_completions_raw.go"
+        official_call = (
+            "forwardAsRawChatCompletionsWithStartTime",
+            "writeChatCompletionsError",
+        )
+        baseline_calls = validator.BASELINE_DELEGATE_VIEW_CALL_DELTAS[(vendor, raw_path)]
+        default_calls = validator.APPROVED_DELEGATE_VIEW_CALL_DELTAS[raw_path]
+        # The baseline entry is the default entry plus exactly one reviewed
+        # official call; the default table itself is unchanged.
+        self.assertEqual(
+            (baseline_calls.count(official_call), default_calls.count(official_call)),
+            (1, 0),
+        )
+        self.assertEqual(
+            sorted(baseline_calls),
+            sorted([*default_calls, official_call]),
+        )
+        # Nothing else is registered for this Vendor identity.
+        self.assertEqual(
+            {path for commit, path in validator.BASELINE_DELEGATE_VIEW_CALL_DELTAS if commit == vendor},
+            {raw_path},
+        )
+        self.assertEqual(
+            [key for key in validator.BASELINE_DELEGATE_VIEW_CONTROL if key[0] == vendor],
+            [],
+        )
+        self.assertEqual(
+            [key for key in validator.BASELINE_UPGRADE_NEW_BRIDGE_FUNCTIONS if key[0] == vendor],
+            [],
+        )
+        self.assertEqual(
+            [key for key in validator.BASELINE_DELEGATE_VIEW_ORCHESTRATION if key[0] == vendor],
+            [],
+        )
+
     def test_v024_groups_view_binds_official_column_slice_calls(self) -> None:
         calls = validator.APPROVED_DELEGATE_VIEW_CALL_DELTAS[
             "frontend/src/views/admin/GroupsView.vue"

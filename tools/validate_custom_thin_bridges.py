@@ -7176,6 +7176,26 @@ BASELINE_DELEGATE_VIEW_CONTROL[(
 )
 
 
+# Official v0.2.29 adds one policy-denied error response to the raw Chat
+# Completions forwarder for the GPT-6.3 persistent ceiling. The trusted Custom
+# baseline already carries more calls of the same owner and callee, so the
+# multiset delta cannot attribute that official call to the official increment.
+# Register exactly this one reviewed official call for the new Vendor identity;
+# defaults and older baselines keep their exact scope.
+_v0229_vendor_commit = "b0d97176144fddc6e860a011bb43e10397650165"
+BASELINE_DELEGATE_VIEW_CALL_DELTAS[(
+    _v0229_vendor_commit,
+    "backend/internal/service/openai_gateway_chat_completions_raw.go",
+)] = _reviewed_baseline_delta(
+    APPROVED_DELEGATE_VIEW_CALL_DELTAS[
+        "backend/internal/service/openai_gateway_chat_completions_raw.go"
+    ],
+    add=(
+        ("forwardAsRawChatCompletionsWithStartTime", "writeChatCompletionsError"),
+    ),
+)
+
+
 FUNCTION_START_PATTERNS = (
 
 
