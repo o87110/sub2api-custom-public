@@ -689,3 +689,13 @@ backend/migrations/231_affiliate_reversals.sql
 和锚点；保存非法网址时明确报错，公开配置读取时过滤异常历史网址。
 
 主要实现：`backend/internal/custom/invitationhint/`、`frontend/src/custom/invitation-hint/`。
+
+## 18. 注册邮箱验证码发送成功提示
+
+注册流程的邮箱验证页发送验证码成功后，提示文案为
+“验证码已发送！请查收您的收件箱或垃圾箱。”，引导用户同时检查垃圾箱。仅调整
+简体中文 `auth.codeSentSuccess` 文案；其他语言、发送逻辑和重试倒计时保持官方行为。
+第三方登录回调页的创建账户表单复用同一文案键，提示同步变化。
+
+主要实现：`frontend/src/i18n/locales/zh/common.ts`；定向测试：
+`frontend/src/custom/register-code-sent-hint/__tests__/codeSentSuccess.spec.ts`。
