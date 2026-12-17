@@ -22,6 +22,11 @@ import (
 // Forward forwards request to OpenAI API
 func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, account *Account, body []byte) (*OpenAIForwardResult, error) {
 	if openaivideo.File(ctx) != nil {
+		// 官方 video_read 桥接在下方模型解析之前分流：按桥接同一解析链在出网前复核实际发送模型。
+		_, upstreamModel := resolveOpenAIForwardMappedModels(account, gjson.GetBytes(body, "model").String(), false)
+		if err := enforceResolvedModelAccess(ctx, c, upstreamModel); err != nil {
+			return nil, err
+		}
 		return s.forwardOpenAICodexVideoRead(ctx, c, account, body)
 	}
 	beginUpstreamResponseModelObservation(c)
