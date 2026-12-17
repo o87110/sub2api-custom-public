@@ -615,7 +615,11 @@ backend/migrations/198_subscription_cycle_manual_bulk_quota_reset.sql
   重命名后绑定 `model_allowlist`，直接修改当前白名单 JSON 也会 durable 失效，且 238
   不新增表、列或数据回写；
 - 配置复用官方更名后的 `model_allowlist` JSON，不新增额外列或 Schema 字段；Gemini 模型详情静态
-  返回/上游转发及 Web Search 实际发送模型均执行最终策略守卫。
+  返回/上游转发及 Web Search 实际发送模型均执行最终策略守卫；官方 v0.2.30 起的 Codex
+  `video_read` 桥接在 `Forward` 入口先于既有守卫分流，同样在出网前按账号映射复核实际发送模型；
+- OpenAI 网关 HTTP 路径（`/v1/responses`、`/v1/chat/completions`、`/v1/embeddings`）按渠道映射
+  后的模型选号，与官方自 v0.2.1 起的行为一致：二改曾把这三处留成按客户端原始模型选号，
+  渠道映射与账号显式映射同时配置时会返回 `404 model_not_found`，v0.2.30 升级时恢复。
 
 主要实现：
 
