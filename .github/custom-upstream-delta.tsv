@@ -3,7 +3,7 @@ path	initial_status	decision	expected_status	category	base_blob	final_blob	shado
 .github/audit-exceptions.yml	M	keep	M	fixed-path	5881136f578df07d9abac471222fe3b6e0769424	5563f24a5ddea92b6f1d126ba3c49dd64131de9b	-	-	pnpm-audit+exception-validation+candidate-tree-test	移除已过期且不再命中的依赖审计例外，并将仍有效的 xlsx 例外绑定公开仓库维护者
 .github/ci-impact.yml	A	keep	A	fixed-path	@absent	b9b7a9b540fb3aa3c9696e9f40fb8b8a28a8e0f1	-	-	candidate-tree+targeted-CI	官方升级固定路径变更
 .github/custom-database-exceptions.tsv	A	keep	A	fixed-path	@absent	750053792c44346cac18067d53de45e6f4b8b9f4	-	-	database-boundary-unit+candidate-tree-test	将原有 Custom 数据库例外重新绑定至准确 vendor-0.2.24 Blob 与语义指纹，不增减例外路径
-.github/custom-thin-bridge-contract.tsv	A	keep	A	fixed-path	@absent	d93c4d27e5aafa3da4aa51429b3b73143f68f309	-	-	candidate-tree+shadow-map+thin-bridge-contract	固定官方影子源行预算与历史基线覆盖，含 v0.2.20 全部语义移植预算与 v0.2.30 的 43 个薄桥预算
+.github/custom-thin-bridge-contract.tsv	A	keep	A	fixed-path	@absent	8bc9db67cec1f45dd1ad1924cdea313a5fbe3895	-	-	candidate-tree+shadow-map+thin-bridge-contract	固定官方影子源行预算与历史基线覆盖，含 v0.2.20 全部语义移植预算与 v0.2.30 的 44 个薄桥预算
 .github/custom-tool-versions.env	A	keep	A	fixed-path	@absent	76fb4a6397fdf5727ccedee7b3935343c235b555	-	-	candidate-tree+targeted-CI	同步官方 Go 1.27.5 与 golangci-lint 2.14.0 控制面工具版本，Go 校验和与官方归档核对一致
 .github/custom-upstream-baseline.env	A	keep	A	fixed-path	@absent	9a8a9db066be13d829847f14bbedf10267a35fdb	-	-	candidate-tree+targeted-CI	固定工具路径中的二改构建发布或控制面最小差异
 .github/custom-upstream-delta.tsv	A	keep	A	fixed-path	@absent	@self	-	-	candidate-tree+targeted-CI	固定工具路径中的二改构建发布或控制面最小差异
@@ -531,7 +531,7 @@ docs/custom/OPERATIONS_CN.md	A	keep	A	custom-docs-ops	@absent	762ea34280de20a2f9
 docs/custom/REPOSITORY_RELEASE_CN.md	A	keep	A	custom-docs-ops	@absent	88b9a8afcaf25bcab6c506c1d01b713084f38806	-	-	documentation-consistency-review	记录生产发布信任链及 Vendor Tag 误触发官方 Release 的事件收敛与失败关闭规则
 docs/custom/SECURITY_CN.md	A	keep	A	custom-docs-ops	@absent	49b4f1997d733d9ce78831c71acdf37c68530bc9	-	-	documentation-consistency-review	明确发布权限、资产信任边界及 Vendor Tag 误触发官方 Release 时的取消与失败关闭策略
 docs/custom/TESTING_CN.md	A	keep	A	custom-docs-ops	@absent	83eddc8363668aa690a4edcd59533bed00dd7c99	-	-	docs-review+database-boundary-review	记录支付订单上游不可用本地降级、库存释放、审计和已支付保护回归
-docs/custom/UPSTREAM_SYNC_CN.md	A	keep	A	custom-docs-ops	@absent	aed0c4fbfa1b2449afb2db4daae120b31013fbde	-	-	documentation-consistency-review	记录 Vendor Tag 事件收敛、官方 Release 误触发取消及精确最终器恢复要求
+docs/custom/UPSTREAM_SYNC_CN.md	A	keep	A	custom-docs-ops	@absent	23c17ee55f74bfee7a48c068eb7e5b1a44e00244	-	-	documentation-consistency-review	记录 Vendor Tag 事件收敛、官方 Release 误触发取消及精确最终器恢复要求
 frontend/package.json	M	keep	M	fixed-path	6f31a052c07f0d87fcaa970e17ded201bc072f06	1cf2bac0ff351561a16d8108d50e47a47ae59252	-	-	frontend-security+pnpm-audit+build	在既有 PostCSS 安全升级上，以最小条件 Override 将受影响 nanoid 版本固定到 3.3.18
 frontend/pnpm-lock.yaml	M	keep	M	fixed-path	806c7b20afd92f4df326b7176d1ca000178e18f3	25b60e36647b02a1444f785e26778764163289f8	-	-	frontend-security+pnpm-audit+build	锁定 PostCSS 间接依赖 nanoid 3.3.18 及对应完整性摘要
 frontend/src/api/__tests__/admin.affiliates.reversal.spec.ts	A	keep	A	custom-test	@absent	fd0bfd87e3f814b677c518d6297364a728de58fc	-	-	affiliate-reversal-vitest+typecheck	验证状态筛选、预览载荷及稳定 Idempotency-Key 撤销提交
