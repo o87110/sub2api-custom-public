@@ -746,6 +746,49 @@ class ThinBridgeContractTests(unittest.TestCase):
             [],
         )
 
+    def test_v0230_binds_the_video_read_guard_calls_to_the_exact_vendor(self) -> None:
+        vendor = "bbdd6de93857a7c3c1a678488f9a963ba4406896"
+        forward_path = "backend/internal/service/openai_gateway_forward.go"
+        guard_calls = (
+            ("Forward", "String"),
+            ("Forward", "gjson.GetBytes"),
+            ("Forward", "resolveOpenAIForwardMappedModels"),
+        )
+        baseline_calls = validator.BASELINE_DELEGATE_VIEW_CALL_DELTAS[(vendor, forward_path)]
+        default_calls = validator.APPROVED_DELEGATE_VIEW_CALL_DELTAS[forward_path]
+        # The baseline entry is the default entry plus exactly the three reviewed
+        # Custom guard calls; the default table itself is unchanged.
+        self.assertEqual(
+            [default_calls.count(call) for call in guard_calls],
+            [0, 0, 0],
+        )
+        self.assertEqual(
+            [baseline_calls.count(call) for call in guard_calls],
+            [1, 1, 1],
+        )
+        self.assertEqual(
+            sorted(baseline_calls),
+            sorted([*default_calls, *guard_calls]),
+        )
+        # The guard keeps the default control-flow approval and nothing else is
+        # registered for this Vendor identity.
+        self.assertEqual(
+            {path for commit, path in validator.BASELINE_DELEGATE_VIEW_CALL_DELTAS if commit == vendor},
+            {forward_path},
+        )
+        self.assertEqual(
+            [key for key in validator.BASELINE_DELEGATE_VIEW_CONTROL if key[0] == vendor],
+            [],
+        )
+        self.assertEqual(
+            [key for key in validator.BASELINE_UPGRADE_NEW_BRIDGE_FUNCTIONS if key[0] == vendor],
+            [],
+        )
+        self.assertEqual(
+            [key for key in validator.BASELINE_DELEGATE_VIEW_ORCHESTRATION if key[0] == vendor],
+            [],
+        )
+
     def test_v024_groups_view_binds_official_column_slice_calls(self) -> None:
         calls = validator.APPROVED_DELEGATE_VIEW_CALL_DELTAS[
             "frontend/src/views/admin/GroupsView.vue"

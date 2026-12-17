@@ -7196,6 +7196,27 @@ BASELINE_DELEGATE_VIEW_CALL_DELTAS[(
 )
 
 
+# Official v0.2.30 routes staged video_read requests to a dedicated bridge at the
+# top of the OpenAI forwarder, before the existing Custom final-model guard. The
+# reviewed Custom guard on that branch resolves the outbound model with the
+# bridge's own resolver; register exactly those three reviewed Custom calls for
+# the new Vendor identity. Defaults and older baselines keep their exact scope.
+_v0230_vendor_commit = "bbdd6de93857a7c3c1a678488f9a963ba4406896"
+BASELINE_DELEGATE_VIEW_CALL_DELTAS[(
+    _v0230_vendor_commit,
+    "backend/internal/service/openai_gateway_forward.go",
+)] = _reviewed_baseline_delta(
+    APPROVED_DELEGATE_VIEW_CALL_DELTAS[
+        "backend/internal/service/openai_gateway_forward.go"
+    ],
+    add=(
+        ("Forward", "String"),
+        ("Forward", "gjson.GetBytes"),
+        ("Forward", "resolveOpenAIForwardMappedModels"),
+    ),
+)
+
+
 FUNCTION_START_PATTERNS = (
 
 
