@@ -128,7 +128,6 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 	if !bindGroupModelAccessChannelMapping(c, channelMapping) {
 		return
 	}
-	requestCtx = c.Request.Context()
 
 	// Claude Code only restriction: /v1/responses is never a Claude Code
 	// endpoint. With a fallback group the request continues and account selection
