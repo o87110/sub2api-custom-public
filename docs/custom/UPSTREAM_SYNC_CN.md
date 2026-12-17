@@ -181,6 +181,19 @@ sync/gate 保护模式与 CODEOWNERS（该官方测试因 25 参数签名适配�
 补录不修改业务实现、结构校验或历史预算；生产发布等待补录后的准确 `main` 提交通过
 CI，已有 Vendor Tag 不移动。
 
+官方 v0.2.30 的薄桥预算按官方提交
+`bbdd6de93857a7c3c1a678488f9a963ba4406896` 精确登记 43 个非默认预算的薄桥：41 个数值与
+v0.2.29 相同，`openai_gateway_handler.go` 与 `openai_gateway_forward.go` 随本次两处薄桥改动
+变化，`openai_chat_completions.go` 与 `openai_embeddings.go` 回到默认预算。两处改动均因官方
+增量暴露的二改缺口：其一，官方 v0.2.1 的“按渠道映射后的模型选号”修复（`5e4958c88`）在二改
+v0.2.1 升级解决冲突时于三条 HTTP 路径被留成按客户端原始模型选号，仅 WebSocket 路径带入，
+官方 v0.2.30 新增的 HTTP 渠道别名用例因此失败，候选恢复官方选号参数而不修改官方测试；
+其二，官方新增的 Codex `video_read` 桥接在 `Forward` 入口先于既有二改最终模型守卫分流，
+候选在同一入口补该守卫并新增回归测试 `custom_codex_video_read_access_test.go`。校验器只为
+该提交登记 1 条基线专属调用规则（守卫解析实际发送模型的 3 个调用），默认登记表与旧基线
+不变；回归测试路径先进入 sync/gate 保护模式与 CODEOWNERS。官方本次未改工作流、Go 工具链
+与依赖。预算、登记与保护模式先独立合入可信 `main`，升级 PR 再合入该提交。
+
 官方 v0.2.29 的薄桥预算按官方提交
 `b0d97176144fddc6e860a011bb43e10397650165` 精确登记 44 个非默认预算的薄桥，数值与 v0.2.28
 逐一相同：官方增量只改动 `openai_gateway_handler.go` 等 6 个薄桥的非二改区域和
