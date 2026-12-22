@@ -305,7 +305,9 @@ func analyzeBatch(root string, batch []change) error {
 	for _, item := range batch {
 		for _, oid := range []string{item.BaseBlob, item.TargetBlob} {
 			if oid != absentBlob {
-				input.WriteString(oid + "\n")
+				if _, err := input.WriteString(oid + "\n"); err != nil {
+					return fmt.Errorf("prepare database Git object list: %w", err)
+				}
 			}
 		}
 	}
