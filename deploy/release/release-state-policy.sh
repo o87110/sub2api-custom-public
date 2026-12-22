@@ -76,3 +76,43 @@ draft_assets_follow_manifest() {
     end
   ' <<<"$release_json" >/dev/null
 }
+
+# A publisher retry must still verify the exact build that produced the files.
+validate_release_producer() {
+  local manifest="$1" artifact="$2" kind="$3" run_id attempt endpoint run jobs
+  run_id="$(jq -er '.producer.run_id' "$manifest")" || return 1
+  attempt="$(jq -er '.producer.run_attempt' "$manifest")" || return 1
+  [[ "$run_id" =~ ^[1-9][0-9]*$ && "$attempt" =~ ^[1-9][0-9]*$ ]] || return 1
+  endpoint="repos/$GITHUB_REPOSITORY/actions/runs/$run_id/attempts/$attempt"
+  run="$(gh api "$endpoint")" || return 1
+  jobs="$(gh api "$endpoint/jobs?per_page=100")" || return 1
+  jq -en --arg repo "$GITHUB_REPOSITORY" --arg kind "$kind" \
+    --slurpfile manifest "$manifest" --argjson run "$run" --argjson jobs "$jobs" \
+    --argjson artifact "$artifact" '
+      $manifest[0] as $m | $m.producer as $p |
+      (if $p.event == "workflow_dispatch" then "main" else $m.tag end) as $branch |
+      $m.repository == $repo and $run.repository.full_name == $repo and
+      $run.head_repository.full_name == $repo and $run.repository.id > 0 and
+      $run.head_repository.id == $run.repository.id and
+      $run.path == ".github/workflows/release.yml" and $p.workflow == $run.path and
+      $run.id == $p.run_id and $run.run_attempt == $p.run_attempt and
+      $run.event == $p.event and $run.head_branch == $branch and
+      $run.head_sha == $p.workflow_commit and
+      $jobs.total_count == ($jobs.jobs | length) and
+      ([$jobs.jobs[] | select(.name == "build")] |
+        length == 1 and .[0].status == "completed" and .[0].conclusion == "success" and
+        .[0].run_id == $run.id and .[0].run_attempt == $run.run_attempt and
+        .[0].head_sha == $run.head_sha) and
+      ($artifact.workflow_run as $origin |
+        $artifact.expired == false and $origin.id == $run.id and
+        $origin.repository_id == $run.repository.id and
+        $origin.head_repository_id == $run.repository.id and
+        $origin.head_sha == $run.head_sha and $origin.head_branch == $branch and
+        $artifact.name == ("release-" + $kind + "-" + $m.tag + "-" +
+          ($run.id | tostring) + "-" + ($run.run_attempt | tostring)) and
+        ($kind == "manifest" or ($kind == "payload" and
+          $artifact.id == $m.payload_artifact.id and
+          $artifact.name == $m.payload_artifact.name and
+          $artifact.digest == $m.payload_artifact.digest)))
+    ' >/dev/null
+}

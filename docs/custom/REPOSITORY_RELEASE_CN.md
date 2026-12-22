@@ -149,8 +149,13 @@ Manifest 至少绑定：
 Schema 继续为 `sub2api-custom-release/v1`。历史 v1 Manifest 允许缺少
 `build_inputs.frontend`；所有新 Manifest 必须包含并与 Payload Metadata 完全一致。
 
-正式发布前，远程 Tag、Artifact、Release Asset 和 GHCR 状态必须重新校验。已有
-正式资产不得覆盖，Draft 中存在重复或未声明资产时必须失败关闭。
+正式发布前，远程 Tag、Artifact、Release Asset 和 GHCR 状态必须重新校验。
+恢复草稿时按 Manifest 的 Run ID 和 Attempt 查询原始运行及任务。即使发布失败，
+也只允许复用同仓库、同工作流、同事件、同分支和同 SHA 的唯一成功构建任务产物。
+产物名称必须绑定 Tag、Run ID 和 Attempt，继续校验 ID、摘要和下载内容。原始证据
+缺失、过期或冲突时停止，不使用最新一次运行替代原始构建。
+
+已有正式资产不得覆盖，Draft 中存在重复或未声明资产时必须失败关闭。
 
 ## 7. GHCR
 
