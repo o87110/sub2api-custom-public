@@ -724,7 +724,6 @@ for invalid in TEST_REF=upgrade/v1.2.3 TEST_HEAD="$trusted_sha" INPUT_EXPECTED_B
     fail "ordinary recovery accepted $invalid"
   fi
 done
-
 grep -Fq 'database_state=pending_candidate' "$sync_workflow"
 grep -Fq 'database_state=review_required' "$sync_workflow"
 grep -Fq 'analysis_failed' "$sync_workflow"
@@ -746,7 +745,11 @@ grep -Fq 'if [[ "$result" != "success" ]]; then' "$tmp_dir/required-validation.y
 for result_name in \
   GATE_RESULT \
   APPROVALS_RESULT \
-  BACKEND_RESULT \
+  BACKEND_UNIT_RESULT \
+  BACKEND_INTEGRATION_RESULT \
+  BACKEND_BUILD_RESULT \
+  BACKEND_LINT_RESULT \
+  RUNTIME_RESULT \
   FRONTEND_RESULT \
   RELEASE_PREFLIGHT_RESULT; do
   grep -Fq "${result_name}:" "$tmp_dir/required-validation.yml"
@@ -773,7 +776,11 @@ if ! env \
   ORDINARY_RESULT=success \
   GATE_RESULT=skipped \
   APPROVALS_RESULT=skipped \
-  BACKEND_RESULT=skipped \
+  BACKEND_UNIT_RESULT=skipped \
+  BACKEND_INTEGRATION_RESULT=skipped \
+  BACKEND_BUILD_RESULT=skipped \
+  BACKEND_LINT_RESULT=skipped \
+  RUNTIME_RESULT=skipped \
   FRONTEND_RESULT=skipped \
   RELEASE_PREFLIGHT_RESULT=skipped \
   RELEASE_INPUTS_CHANGED=false \
@@ -785,7 +792,11 @@ fi
 successful_upgrade_results=(
   GATE_RESULT=success
   APPROVALS_RESULT=success
-  BACKEND_RESULT=success
+  BACKEND_UNIT_RESULT=success
+  BACKEND_INTEGRATION_RESULT=success
+  BACKEND_BUILD_RESULT=success
+  BACKEND_LINT_RESULT=success
+  RUNTIME_RESULT=success
   FRONTEND_RESULT=success
   RELEASE_PREFLIGHT_RESULT=success
   RELEASE_INPUTS_CHANGED=true
@@ -804,7 +815,11 @@ if ! env \
   IS_UPGRADE=true \
   GATE_RESULT=success \
   APPROVALS_RESULT=success \
-  BACKEND_RESULT=success \
+  BACKEND_UNIT_RESULT=success \
+  BACKEND_INTEGRATION_RESULT=success \
+  BACKEND_BUILD_RESULT=success \
+  BACKEND_LINT_RESULT=success \
+  RUNTIME_RESULT=success \
   FRONTEND_RESULT=success \
   RELEASE_PREFLIGHT_RESULT=skipped \
   RELEASE_INPUTS_CHANGED=false \
@@ -817,7 +832,11 @@ if env \
   IS_UPGRADE=true \
   GATE_RESULT=success \
   APPROVALS_RESULT=success \
-  BACKEND_RESULT=success \
+  BACKEND_UNIT_RESULT=success \
+  BACKEND_INTEGRATION_RESULT=success \
+  BACKEND_BUILD_RESULT=success \
+  BACKEND_LINT_RESULT=success \
+  RUNTIME_RESULT=success \
   FRONTEND_RESULT=success \
   RELEASE_PREFLIGHT_RESULT=success \
   RELEASE_INPUTS_CHANGED=false \
@@ -827,7 +846,7 @@ if env \
 fi
 
 for rejected_result in failure cancelled skipped neutral ""; do
-  for job in APPROVALS_RESULT BACKEND_RESULT FRONTEND_RESULT RELEASE_PREFLIGHT_RESULT; do
+  for job in APPROVALS_RESULT BACKEND_UNIT_RESULT BACKEND_INTEGRATION_RESULT BACKEND_BUILD_RESULT BACKEND_LINT_RESULT RUNTIME_RESULT FRONTEND_RESULT RELEASE_PREFLIGHT_RESULT; do
     if env CONTEXT_RESULT=success IS_UPGRADE=true "${successful_upgrade_results[@]}" \
       "$job=$rejected_result" /bin/bash "$tmp_dir/required-validation.sh" >/dev/null 2>&1; then
       fail "unexpected acceptance of $job=$rejected_result"
@@ -971,6 +990,10 @@ grep -Fq -- '- context' "$tmp_dir/finalize.yml"
 grep -Fq -- '- publish_validation_status' "$tmp_dir/finalize.yml"
 grep -Fq -- '- required_validation' "$tmp_dir/finalize.yml"
 grep -Fq 'GH_TOKEN: ${{ secrets.UPGRADE_FINALIZER_TOKEN || github.token }}' "$tmp_dir/finalize.yml"
+grep -Fq 'CHECKED_OFFICIAL_OID: ${{ needs.gate.outputs.official_oid }}' "$tmp_dir/finalize.yml"
+grep -Fq 'CHECKED_OFFICIAL_COMMIT: ${{ needs.gate.outputs.official_commit }}' "$tmp_dir/finalize.yml"
+grep -Fq '"$(git show -s --format=%P "$merged_sha")" == "$TRUSTED_BASE_SHA $HEAD_SHA"' "$tmp_dir/finalize.yml"
+grep -Fq '"$live_main" == "$merged_sha"' "$tmp_dir/finalize.yml"
 grep -Fq "HAS_FINALIZER_TOKEN: \${{ secrets.UPGRADE_FINALIZER_TOKEN != '' }}" "$tmp_dir/finalize.yml"
 test "$(grep -Fc 'secrets.UPGRADE_FINALIZER_TOKEN' "$gate_workflow")" -eq 2
 grep -Fq \

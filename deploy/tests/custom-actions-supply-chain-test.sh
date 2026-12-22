@@ -164,9 +164,16 @@ for job in full-backend-unit full-backend-integration full-backend-build full-fr
   grep -Fq 'boundaries' <<<"$block" &&
     fail "CI validation job must not wait on boundaries: $job"
 done
-grep -Fq '/bin/bash ../deploy/tests/backend-integration-test.sh' \
-  <<<"$(job_block "$backend_ci" pr-backend)" ||
-  fail "PR backend validation does not use the Integration runner"
+pr_backend="$(job_block "$backend_ci" pr-backend)"
+grep -Fq "needs.impact.outputs.mode == 'fast'" <<<"$pr_backend" || fail "targeted backend must only run in fast mode"
+grep -Fq 'go test "${packages[@]}"' <<<"$pr_backend" || fail "targeted backend package tests missing"
+grep -Fq 'go test ./cmd/server' <<<"$pr_backend" || fail "targeted server tests missing"
+grep -Fq 'make test-unit' <<<"$(job_block "$backend_ci" full-backend-unit)" || fail "full PR Unit tests missing"
+grep -Fq 'make build-backend' <<<"$(job_block "$backend_ci" full-backend-build)" || fail "full PR backend build missing"
+for job in full-backend-unit full-backend-integration full-backend-build; do
+  grep -Fq "needs.impact.outputs.mode == 'full'" <<<"$(job_block "$backend_ci" "$job")" || fail "full PR backend job missing: $job"
+done
+grep -Fq 'true/success|false/skipped)' <<<"$(job_block "$backend_ci" pr-validation)" || fail "fast path results not enforced"
 grep -Fq '/bin/bash deploy/tests/backend-integration-test.sh' \
   <<<"$(job_block "$backend_ci" full-backend-integration)" ||
   fail "full backend validation does not use the Integration runner"
@@ -319,13 +326,12 @@ CI=true INTEGRATION_IMAGE_TEST_MODE=failed \
 [[ ! -s "$image_test_log" ]] || fail "Integration check accessed Docker or Go"
 rm -rf "$integration_fixture"
 
-upgrade_backend_job="$(
-  awk '
-    /^  backend:$/ { in_job = 1 }
-    /^  [[:alnum:]_-]+:$/ && in_job && $0 !~ /^  backend:$/ { exit }
-    in_job { print }
-  ' "$upgrade_gate"
-)"
+upgrade_backend_job="$(job_block "$upgrade_gate" backend-lint)"
+for job in backend-unit backend-integration backend-build backend-lint runtime; do
+  grep -Fq "needs.$job.result" <<<"$(job_block "$upgrade_gate" required_validation)" ||
+    fail "missing upgrade result: $job"
+done
+grep -Fq 'make build-backend' <<<"$(job_block "$upgrade_gate" backend-build)" || fail "upgrade build missing"
 grep -Fq 'fetch-depth: 0' <<<"$upgrade_backend_job" ||
   fail "upgrade golangci-lint checkout does not fetch the explicit baseline history"
 grep -Fq 'source ../.github/custom-upstream-baseline.env' <<<"$upgrade_backend_job" ||
@@ -335,7 +341,7 @@ grep -Fq 'git merge-base --is-ancestor "$CUSTOM_UPSTREAM_BASE_COMMIT" HEAD' \
   fail "upgrade golangci-lint does not verify that the explicit baseline is an ancestor"
 grep -Fq -- '--new-from-rev "$CUSTOM_UPSTREAM_BASE_COMMIT"' <<<"$upgrade_backend_job" ||
   fail "upgrade golangci-lint is not scoped to changes from the explicit custom baseline"
-grep -Fq '/bin/bash deploy/tests/backend-integration-test.sh' <<<"$upgrade_backend_job" ||
+grep -Fq '/bin/bash deploy/tests/backend-integration-test.sh' <<<"$(job_block "$upgrade_gate" backend-integration)" ||
   fail "upstream upgrade backend validation does not use the Integration runner"
 grep -Fq 'is_official_upgrade: ${{ steps.resolve.outputs.is_official_upgrade }}' \
   "$backend_ci" ||
@@ -346,6 +352,10 @@ grep -Fq 'if [[ "$candidate_ref" =~ ^upgrade/v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then' 
   fail "CI official-upgrade branch classification is not exact"
 grep -Fq '.pull_request.head.repo.full_name' "$backend_ci" || fail "missing PR repository identity"
 grep -Fq '"$head_repository" == "$GITHUB_REPOSITORY"' "$backend_ci" || fail "fork PR incorrectly delegated"
+for job in gate backend-unit backend-integration backend-build backend-lint runtime release-preflight; do
+  grep -Fq 'cache: false' <<<"$(job_block "$upgrade_gate" "$job")" || fail "shared candidate cache: $job"
+done
+grep -Fq 'package-manager-cache: false' <<<"$(job_block "$upgrade_gate" frontend)" || fail "shared frontend cache"
 [[ "$(grep -Fc "if: needs.verify-target.outputs.is_official_upgrade != 'true'" "$backend_ci")" -eq 2 ]] ||
   fail "CI must defer exactly the final delta and database checks for official upgrades"
 grep -Fq "if: needs.verify-target.outputs.is_official_upgrade == 'true'" \
