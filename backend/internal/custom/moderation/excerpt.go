@@ -12,8 +12,9 @@ const (
 	KeywordContextSeparator = "\n…已省略中间内容…\n"
 	// MaxKeywordExcerptRunes bounds custom keyword-hit excerpts without changing upstream log limits.
 	MaxKeywordExcerptRunes = 1000
-	// MaxErrorExcerptRunes bounds stored upstream error excerpts.
-	MaxErrorExcerptRunes = 960
+	// MaxCyberPolicyExcerptRunes bounds stored cyber-policy prompt and upstream error excerpts
+	// (official maxFlaggedModerationExcerptRunes).
+	MaxCyberPolicyExcerptRunes = 4000
 )
 
 // BuildKeywordExcerptFromRedacted keeps the input head and a late keyword match.

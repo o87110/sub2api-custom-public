@@ -14,9 +14,14 @@ const (
 	cyberPolicyMode        = "post_upstream"
 	cyberPolicyLogOnlyMode = "cyber_log_only"
 	cyberPolicySource      = "openai"
+	// MaxCyberPolicyCategoryRunes bounds the stored effective category (official maxModerationCategoryRunes).
+	MaxCyberPolicyCategoryRunes = 64
 )
 
 // CyberPolicyEvent contains the upstream rejection details needed by local risk control.
+// Provider, Action, Category and Prompt carry the official effective values: an empty
+// provider means openai, an empty action means cyber_policy and an empty category falls
+// back to the action.
 type CyberPolicyEvent struct {
 	LogOnly         bool
 	RequestID       string
@@ -27,7 +32,11 @@ type CyberPolicyEvent struct {
 	GroupID         *int64
 	GroupName       string
 	Endpoint        string
+	Provider        string
+	Action          string
+	Category        string
 	Model           string
+	Prompt          string
 	UpstreamMessage string
 	UpstreamBody    string
 	UpstreamStatus  int
@@ -59,6 +68,7 @@ type Record struct {
 	Flagged         bool
 	HighestCategory string
 	HighestScore    float64
+	InputExcerpt    string
 	Error           string
 	ViolationCount  int
 	AutoBanned      bool
@@ -167,8 +177,23 @@ func buildCyberPolicyRecord(event CyberPolicyEvent, policy Policy, redact func(s
 	if redact != nil {
 		errBody = redact(errBody)
 	}
+	promptExcerpt := strings.TrimSpace(event.Prompt)
+	if redact != nil {
+		promptExcerpt = redact(promptExcerpt)
+	}
 
-	action := ActionCyberPolicy
+	provider := strings.TrimSpace(event.Provider)
+	if provider == "" {
+		provider = cyberPolicySource
+	}
+	action := strings.TrimSpace(event.Action)
+	if action == "" {
+		action = ActionCyberPolicy
+	}
+	category := trimRunes(strings.TrimSpace(event.Category), MaxCyberPolicyCategoryRunes)
+	if category == "" {
+		category = action
+	}
 	if !policy.InGroupScope {
 		action = ActionCyberPolicyOutOfScope
 	}
@@ -185,14 +210,15 @@ func buildCyberPolicyRecord(event CyberPolicyEvent, policy Policy, redact func(s
 		GroupID:         cloneInt64Ptr(event.GroupID),
 		GroupName:       event.GroupName,
 		Endpoint:        event.Endpoint,
-		Provider:        cyberPolicySource,
+		Provider:        provider,
 		Model:           event.Model,
 		Mode:            mode,
 		Action:          action,
 		Flagged:         true,
-		HighestCategory: ActionCyberPolicy,
+		HighestCategory: category,
 		HighestScore:    1.0,
-		Error:           trimRunes(errBody, MaxErrorExcerptRunes),
+		InputExcerpt:    trimRunes(promptExcerpt, MaxCyberPolicyExcerptRunes),
+		Error:           trimRunes(errBody, MaxCyberPolicyExcerptRunes),
 		CreatedAt:       time.Now(),
 	}
 }

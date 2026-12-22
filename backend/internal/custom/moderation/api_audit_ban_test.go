@@ -21,6 +21,8 @@ func TestIsAPIAuditViolation(t *testing.T) {
 		{name: "keyword", action: "keyword_block", flagged: true, want: false},
 		{name: "hash", action: "hash_block", flagged: true, want: false},
 		{name: "cyber policy", action: "cyber_policy", flagged: true, want: true},
+		{name: "claude safeguard", action: "claude_safeguard", flagged: true, want: true},
+		{name: "openai safety evidence", action: "openai_safety", flagged: true, want: false},
 		{name: "out of scope", action: "cyber_policy_out_of_scope", flagged: true, want: false},
 	}
 

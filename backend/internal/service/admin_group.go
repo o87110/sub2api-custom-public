@@ -121,9 +121,19 @@ func (s *adminServiceImpl) GetGroupModelsListCandidates(ctx context.Context, id 
 		} else if acc.Platform != platform {
 			continue
 		}
-		for requestedModel, upstreamModel := range acc.GetModelMapping() {
+		mapping := acc.GetModelMapping()
+		for requestedModel, upstreamModel := range mapping {
 			addCandidate(requestedModel)
 			addCandidate(upstreamModel)
+		}
+		// System One accounts (TypeSafe / Ollama Cloud) may declare public models via
+		// extra.allowed_models when model_mapping is empty; expose those configured
+		// models too. Mapping targets are not public names, so this only applies to
+		// empty mappings.
+		if len(mapping) == 0 && acc.IsSystemOneCapable() {
+			for _, model := range acc.GetConfiguredAllowedModels() {
+				addCandidate(model)
+			}
 		}
 	}
 
@@ -494,6 +504,7 @@ func (s *adminServiceImpl) CreateGroup(ctx context.Context, input *CreateGroupIn
 	imagePrice1K := normalizePrice(input.ImagePrice1K)
 	imagePrice2K := normalizePrice(input.ImagePrice2K)
 	imagePrice4K := normalizePrice(input.ImagePrice4K)
+	imagePrice8K := normalizePrice(input.ImagePrice8K)
 	videoPrice480P := normalizePrice(input.VideoPrice480P)
 	videoPrice720P := normalizePrice(input.VideoPrice720P)
 	videoPrice1080P := normalizePrice(input.VideoPrice1080P)
@@ -654,6 +665,7 @@ func (s *adminServiceImpl) CreateGroup(ctx context.Context, input *CreateGroupIn
 		ImagePrice1K:                    imagePrice1K,
 		ImagePrice2K:                    imagePrice2K,
 		ImagePrice4K:                    imagePrice4K,
+		ImagePrice8K:                    imagePrice8K,
 		VideoPrice480P:                  videoPrice480P,
 		VideoPrice720P:                  videoPrice720P,
 		VideoPrice1080P:                 videoPrice1080P,
@@ -989,6 +1001,9 @@ func (s *adminServiceImpl) UpdateGroup(ctx context.Context, id int64, input *Upd
 	}
 	if input.ImagePrice4K != nil {
 		group.ImagePrice4K = normalizePrice(input.ImagePrice4K)
+	}
+	if input.ImagePrice8K != nil {
+		group.ImagePrice8K = normalizePrice(input.ImagePrice8K)
 	}
 	if input.VideoPrice480P != nil {
 		group.VideoPrice480P = normalizePrice(input.VideoPrice480P)

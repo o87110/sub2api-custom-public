@@ -27,6 +27,7 @@ import (
 	"golang.org/x/mod/semver"
 
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/sysutil"
 )
 
 var (
@@ -291,13 +292,13 @@ func (s *UpdateService) applyReleaseAssets(ctx context.Context, targetTag string
 		return fmt.Errorf("invalid checksum URL: %w", err)
 	}
 
-	exePath, err := os.Executable()
+	// Official v0.2.31 runs the service under a blue-green supervisor: the worker that
+	// serves an update may keep draining after an earlier update renamed the binary, and
+	// on Linux os.Executable() then follows the renamed ".backup" inode. Resolve the
+	// canonical on-disk path captured at process start, as the official updater does.
+	exePath, err := sysutil.TargetExecutableFile("")
 	if err != nil {
 		return fmt.Errorf("failed to get executable path: %w", err)
-	}
-	exePath, err = filepath.EvalSymlinks(exePath)
-	if err != nil {
-		return fmt.Errorf("failed to resolve symlinks: %w", err)
 	}
 
 	exeDir := filepath.Dir(exePath)

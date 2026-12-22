@@ -39,6 +39,8 @@ func (c *sqlViolationCounter) CountFlaggedByUserSince(
 	// the risk-control allowlist. The mode literals must match
 	// service.ContentModerationModeCyberLogOnly and ContentModerationModeRiskControlLogOnly;
 	// 'image_safety' must match service.ContentModerationActionImageSafety.
+	// Official v0.2.31 handles Claude Safeguard like cyber_policy: the exclusion
+	// switch drops both literals, which must match the service action constants.
 	var count int
 	err := c.db.QueryRowContext(ctx, `
 WITH last_auto_ban AS (
@@ -55,7 +57,7 @@ WHERE user_id = $1
   AND action <> 'cyber_policy_out_of_scope'
   AND mode <> 'cyber_log_only'
   AND mode <> 'risk_control_log_only'
-  AND ($3::bool IS FALSE OR action <> 'cyber_policy')
+  AND ($3::bool IS FALSE OR action NOT IN ('cyber_policy', 'claude_safeguard'))
   AND created_at >= $2
   AND created_at > COALESCE((SELECT at FROM last_auto_ban), '-infinity'::timestamptz)
 `, userID, since, excludeCyberPolicy).Scan(&count)
@@ -90,7 +92,7 @@ SELECT COUNT(*)
 FROM content_moderation_logs
 WHERE user_id = $1
   AND flagged = TRUE
-  AND action IN ('allow', 'block', 'cyber_policy')
+  AND action IN ('allow', 'block', 'cyber_policy', 'claude_safeguard')
   AND mode <> 'cyber_log_only'
   AND mode <> 'risk_control_log_only'
   AND created_at >= $2
