@@ -725,6 +725,12 @@ for invalid in TEST_REF=upgrade/v1.2.3 TEST_HEAD="$trusted_sha" INPUT_EXPECTED_B
   fi
 done
 
+for workflow in "$sync_workflow" "$gate_workflow"; do
+  grep -Fq 'mapfile -t trusted_base' "$workflow"
+  grep -Fq 'deploy/upstream/' "$workflow"
+  grep -Fq 'upgrade_git_index' "$workflow"
+done
+
 sed -n '/^  required_validation:/,/^  publish_validation_status:/p' \
   "$gate_workflow" > "$tmp_dir/required-validation.yml"
 grep -Fq 'name: Internal upgrade validation aggregate' "$tmp_dir/required-validation.yml"

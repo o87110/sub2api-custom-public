@@ -11,6 +11,9 @@ import sys
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
+from functools import lru_cache
+
+from upgrade_git_index import blobs, tree
 
 
 CONTRACT_HEADER = [
@@ -7383,73 +7386,62 @@ def load_shadow_map(path: Path) -> dict[str, set[str]]:
     return relations
 
 
+@lru_cache(maxsize=8)
+def bridge_contents(repo: Path, ref: str, paths: tuple[str, ...]) -> dict[str, bytes]:
+    entries = tree(repo, ref)
+    return blobs(repo, (entries[p] for p in paths if p in entries))
+
+
 def candidate_file(repo: Path, candidate_tree: str, path: str) -> str:
-    content = run_git(repo, "show", f"{candidate_tree}:{path}", text=False)
-    assert isinstance(content, bytes)
-    return content.decode("utf-8", "replace")
-
-
-def target_exists(repo: Path, candidate_tree: str, path: str) -> bool:
-    result = subprocess.run(
-        ["git", "-C", str(repo), "cat-file", "-e", f"{candidate_tree}:{path}"],
-        check=False,
-        capture_output=True,
-    )
-    return result.returncode == 0
+    oid = tree(repo, candidate_tree).get(path)
+    if not oid:
+        raise ContractError(f"missing bridge file: {path}")
+    paths = _bridge_paths if path in _bridge_paths else (path,)
+    return bridge_contents(repo, candidate_tree, paths)[oid].decode("utf-8", "replace")
 
 
 def ref_path_exists(repo: Path, ref: str, path: str) -> bool:
-    """Return whether a repository path exists in a commit or tree ref."""
-    result = subprocess.run(
-        ["git", "-C", str(repo), "cat-file", "-e", f"{ref}:{path}"],
-        check=False,
-        capture_output=True,
-    )
-    return result.returncode == 0
+    return path in tree(repo, ref)
+
+
+target_exists = ref_path_exists
+_bridge_paths: tuple[str, ...] = ()
+
+
+@lru_cache(maxsize=4)
+def diff_stats(repo: Path, baseline: str, candidate_tree: str, paths: tuple[str, ...]):
+    output = run_git(repo, "diff", "--numstat", "-z", "--no-renames",
+                     baseline, candidate_tree, "--", *paths)
+    stats = {}
+    for line in output.split("\0"):
+        if not line:
+            continue
+        additions, deletions, path = line.split("\t", 2)
+        if path in stats or path not in paths or "-" in (additions, deletions):
+            raise ContractError(f"thin bridge has unsupported binary or renamed diff: {path}")
+        stats[path] = int(additions), int(deletions)
+    return stats
 
 
 def line_counts(repo: Path, baseline: str, candidate_tree: str, path: str) -> tuple[int, int]:
-    output = run_git(repo, "diff", "--numstat", "--no-renames", baseline, candidate_tree, "--", path)
-    assert isinstance(output, str)
-    lines = [line for line in output.splitlines() if line]
-    if not lines:
-        return 0, 0
-    if len(lines) != 1:
-        raise ContractError(f"thin bridge must have exactly one numstat row: {path}")
-    additions, deletions, actual_path = lines[0].split("\t", 2)
-    if actual_path != path or additions == "-" or deletions == "-":
-        raise ContractError(f"thin bridge has unsupported binary or renamed diff: {path}")
-    return int(additions), int(deletions)
+    paths = _bridge_paths if path in _bridge_paths else (path,)
+    return diff_stats(repo, baseline, candidate_tree, paths).get(path, (0, 0))
+
+
+@lru_cache(maxsize=8)
+def zero_context_diff(repo: Path, baseline: str, candidate_tree: str, path: str) -> str:
+    return run_git(repo, "diff", "--unified=0", "--no-ext-diff", "--no-renames",
+                   baseline, candidate_tree, "--", path)
 
 
 def added_lines(repo: Path, baseline: str, candidate_tree: str, path: str) -> list[str]:
-    output = run_git(
-        repo,
-        "diff",
-        "--unified=0",
-        "--no-ext-diff",
-        "--no-renames",
-        baseline,
-        candidate_tree,
-        "--",
-        path,
-    )
+    output = zero_context_diff(repo, baseline, candidate_tree, path)
     assert isinstance(output, str)
     return [line[1:] for line in output.splitlines() if line.startswith("+") and not line.startswith("+++")]
 
 
 def added_line_numbers(repo: Path, baseline: str, candidate_tree: str, path: str) -> set[int]:
-    output = run_git(
-        repo,
-        "diff",
-        "--unified=0",
-        "--no-ext-diff",
-        "--no-renames",
-        baseline,
-        candidate_tree,
-        "--",
-        path,
-    )
+    output = zero_context_diff(repo, baseline, candidate_tree, path)
     assert isinstance(output, str)
     result: set[int] = set()
     candidate_line: int | None = None
@@ -7830,6 +7822,11 @@ def validate_delegate_view_structure(
 
 
 def validate(args: argparse.Namespace) -> None:
+    # Only reuse within this validation, even if an in-process caller used a moving ref.
+    tree.cache_clear()
+    bridge_contents.cache_clear()
+    diff_stats.cache_clear()
+    zero_context_diff.cache_clear()
     repo = args.repo_root.resolve()
     baseline_commit = run_git(repo, "rev-parse", "--verify", f"{args.baseline}^{{commit}}")
     assert isinstance(baseline_commit, str)
@@ -7851,6 +7848,8 @@ def validate(args: argparse.Namespace) -> None:
     contract_rows = load_contract(args.contract)
     contract_paths = {row.path for row in contract_rows}
     ledger_paths = load_thin_bridge_paths(args.ledger)
+    global _bridge_paths
+    _bridge_paths = tuple(sorted(contract_paths & ledger_paths))
     missing = sorted(ledger_paths - contract_paths)
     extra = contract_paths - ledger_paths
     active_extra = sorted(
@@ -7900,39 +7899,13 @@ def validate(args: argparse.Namespace) -> None:
         unchanged_from_custom_baseline = False
         structure_baseline_for_row = structure_baseline
         if expected_tree:
-            try:
-                expected_blob = run_git(
-                    repo,
-                    "rev-parse",
-                    f"{expected_tree}:{row.path}",
-                ).strip()
-            except ContractError:
-                # A three-way merge conflict has no single expected blob.
-                # The upgrade workflow separately requires exact-head review
-                # for protected/conflicting paths, so do not apply a stale
-                # historical line budget to the manually resolved result.
-                expected_blob = None
-            if expected_blob is None:
-                unchanged_from_custom_baseline = True
-            else:
-                candidate_blob = run_git(
-                    repo,
-                    "rev-parse",
-                    f"{args.candidate_tree}:{row.path}",
-                ).strip()
-                unchanged_from_custom_baseline = expected_blob == candidate_blob
+            expected_blob = tree(repo, expected_tree).get(row.path)
+            candidate_blob = tree(repo, args.candidate_tree)[row.path]
+            unchanged_from_custom_baseline = expected_blob is None or expected_blob == candidate_blob
         if custom_baseline_commit and not unchanged_from_custom_baseline:
             if ref_path_exists(repo, custom_baseline_commit, row.path):
-                custom_blob = run_git(
-                    repo,
-                    "rev-parse",
-                    f"{custom_baseline_commit}:{row.path}",
-                ).strip()
-                candidate_blob = run_git(
-                    repo,
-                    "rev-parse",
-                    f"{args.candidate_tree}:{row.path}",
-                ).strip()
+                custom_blob = tree(repo, custom_baseline_commit)[row.path]
+                candidate_blob = tree(repo, args.candidate_tree)[row.path]
                 unchanged_from_custom_baseline = custom_blob == candidate_blob
             else:
                 # Official upgrades may add or rename a bridge path after the

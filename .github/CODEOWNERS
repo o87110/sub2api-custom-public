@@ -306,3 +306,13 @@
 /tools/test_validate_pnpm_audit.py @o87110
 /tools/validate_custom_thin_bridges.py @o87110
 /tools/test_validate_custom_thin_bridges.py @o87110
+/deploy/upstream/** @o87110
+/.github/custom-thin-bridge-reuse.tsv @o87110
+/tools/upgrade_*.py @o87110
+/tools/test_upgrade_*.py @o87110
+/tools/sub2api_upgrade.py @o87110
+/tools/test_sub2api_upgrade.py @o87110
+/deploy/tests/upgrade-generation-test.sh @o87110
+/deploy/tests/upgrade-go-cache-experiment.sh @o87110
+/deploy/tests/upgrade-replay-test.sh @o87110
+/deploy/tests/fixtures/upgrade-replay/** @o87110
