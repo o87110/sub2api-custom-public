@@ -62,6 +62,8 @@ jobs:
           mkdir -p "$control_dir"
           git show "${CONTROL_COMMIT}:deploy/release/custom-release-preflight.sh" \
             > "$control_dir/custom-release-preflight.sh"
+          git show "${CONTROL_COMMIT}:deploy/release/resolve-required-ci.sh" \
+            > "$control_dir/resolve-required-ci.sh"
           chmod 0700 "$control_dir/custom-release-preflight.sh"
       - name: Verify Tag, commit, CI, and existing Release state
         id: preflight

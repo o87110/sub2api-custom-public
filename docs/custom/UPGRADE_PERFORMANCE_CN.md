@@ -39,6 +39,7 @@
 |generate --tag vX.Y.Z|在含 M、U 的持久升级分支生成私有 drafts/候选树/，包含基线、台账、例外、报告。未知分类、例外增删或 Blob、SQL 语义、逐文件摘要变化阻断。不得覆盖人工报告。|
 |verify --tag vX.Y.Z|用临时 Git 目录模拟未来 Vendor 引用，验证候选树、影子映射、数据库 final、diff。原仓库无新 Tag。仍需按变更运行定向回归、升级门禁与完整 CI。|
 |status、resume [--tag vX.Y.Z]|读取 git rev-parse --git-path sub2api-upgrade 下按版本保存的 state.json。原子记录输入、策略摘要、阶段、耗时及可选 --run-id。逐项匹配才可重新分析。分支、Head、C、main、Tag 或规则变化后重新准备。记录不替代审核。|
+|accept --release vX.Y.Z-custom.N --sha 完整发布SHA|取得对应本地不可变 Custom Tag 和准确 main 后只读执行。需 gh、jq、oras、sha256sum、unzip。核对正式 Release、Tag、Notes、Manifest、资产集合与字节、双架构 checksums 和 GHCR 多架构索引与单架构 Digest。|
 
 允许累计的前提是每个中间正式版本均可解析、前向连续且无跨系列、工具链、控制面和数据库风险。远端 check-range 逐段复核；中途出现又被撤销的迁移仍需拆分。影子源即便自动合并也需语义移植审查。冲突保留现场，resolve 后重新计算四树。同步报告区分 unchanged、review_required、pending_candidate 和 analysis_failed。数据库审批必须绑定最终 Head、官方 Tag、旧基线及规范化指纹；例外重绑也要评审。仅重绑时 semantic_changes=false，exceptions_changed=true，仍须人工批准。指纹按 C 排序合并两侧语义清单，有重绑时再追加一行 exceptions、制表符、例外表最终 Blob 与换行。副本验证、备份和回退方案缺一不可。
 
@@ -52,6 +53,7 @@
 - 普通同仓 PR 若 pull_request_target 未启动，在可信 main 的 Validate Official Upgrade PR 中仅设置 validate_only=true、pr_number、expected_head_sha 和 expected_base_sha。只执行引入官方标签检查及历史报告身份验证。旧 SHA、升级分支、批准或恢复参数均拒绝。状态写入前重新读取 PR。此功能须先进入可信 main，无法自行恢复引入本功能的第一个 PR。
 - Apple 原生测试命中上述路径时必须成功。用 `python tools/upgrade_metrics.py --apple-run RUN_ID --sha SHA` 判断，只有第一次尝试、零步骤、明确托管容量错误、可信 main 未移动且已授权才可加 `--retry-apple`。任务标为 cancelled 时也必须有明确的未分配执行器错误，且无执行器、无步骤。仅有排队提示、被新任务替代、人工取消、测试超时或未知错误均不重试。若重跑缺少唯一成功的 boundaries 或 Full validation，重新走完整 CI。
 - 薄桥快照只供观察。登记绑定官方与 Custom 提交、双侧 Blob、路径、契约、预算、有序差异和三行上下文、所属函数、调用及控制流。移位相同也要审查。继续执行原预算及结构门禁，再按合并后第一父提交复核。新预算、工具链或规则变化先走控制面 PR。历史回放和至少一次真实观察后才可另行评审启用复用。
-- 最终器记录同一 SHA 上已有 CI、Security Scan、Publish，保留原显式调度。Security Scan 独立如实报告。自动去重须另行评审可信事件与并发竞争。
+- 最终器记录同一 SHA 上已有 CI、Security Scan、Publish，保留原显式调度。Security Scan 独立如实报告。自动去重须另行评审可信事件与并发竞争。Release 等待与预检使用共同解析器，选最新主线 Run 及 Attempt，核准唯一成功门禁，再读一次排除漂移。前端产物保留精确来源和 Digest 校验。正式 Go 缓存关闭，Buildx 只加速。
+- 仅在受信 Linux、准确干净 main、已核实前端产物环境运行 `bash deploy/tests/upgrade-go-cache-experiment.sh`。每架构五组冷暖对比，固定日期、版本、提交，独立临时目录且不上传。相同输入二进制必须一致，至少节省 20% 且来源隔离、工具链与依赖失效策略另审后方可考虑正式启用。
 - 本地回放用 `bash deploy/tests/upgrade-replay-test.sh`，需历史 Vendor 与合并对象。另执行生成器、Python、Go、Actions、上游同步、发布及候选树测试。回放读取历史树，不触发真实 PR、CI、Tag 或发布。
 - 推行次序建议为普通 PR 恢复与身份隔离 → 分析、生成、数据库和台账 → 升级门禁并行 → 发布解析与验收。每组单独校验台账并进入可信 main。数据库命令在 backend 下，属于既有自动发布输入。合入前按可能触发新版本安排发布窗口，不得关闭门禁。异常时停止新调度，保留原始证据，经新控制面 PR 回退对应变更。已经发布的 Tag 及资产禁止覆盖，只能只读复核或按原不可变 Tag 处理未完成阶段。主机安装和业务验证单列。

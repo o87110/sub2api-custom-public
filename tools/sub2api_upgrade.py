@@ -375,9 +375,11 @@ def checkpoint_valid(saved, current):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["inspect", "prepare", "analyze", "generate", "verify", "status", "resume", "check-range"])
+    parser.add_argument("action", choices=["inspect", "prepare", "analyze", "generate", "verify", "status", "resume", "accept", "check-range"])
     parser.add_argument("--tag")
     parser.add_argument("--old")
+    parser.add_argument("--release")
+    parser.add_argument("--sha")
     parser.add_argument("--run-id", type=int)
     parser.add_argument("--candidate", help="full candidate tree/commit SHA (analysis only)")
     args = parser.parse_args(argv)
@@ -387,13 +389,22 @@ def main(argv=None):
         require(args.old and args.tag, "expected official range")
         check_range(args.old, args.tag, sys.stdin.read().splitlines())
         return
+    if args.action == "accept":
+        require(args.release and args.sha and re.fullmatch("[0-9a-f]{40}", args.sha), "provide --release and --sha")
+        require(re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+-custom\.[0-9]+", args.release), "invalid custom release")
+        require(baseline(args.sha)[0] == args.release.split("-")[0], "release vendor mismatch")
+        live_main = gh("api", f"repos/{ORIGIN}/git/ref/heads/main", "--jq", ".object.sha")
+        require(resolve("refs/remotes/origin/main") == live_main, "refresh origin/main")
+        git(ROOT, "merge-base", "--is-ancestor", args.sha, live_main)
+        subprocess.run([bash(), "deploy/release/verify-published-release.sh", args.release, args.sha], check=True)
+        return
     require(not args.candidate or args.action == "analyze", "--candidate is only supported for analysis")
     if args.tag:
         version(args.tag)
     info = preflight(args.tag, args.action == "prepare")
     tag = info["version"]
     if info["up_to_date"]:
-        require(args.action in ("inspect", "prepare", "status"), "target already in main")
+        require(args.action in ("inspect", "prepare", "status"), "target already in main, use accept for release checks")
     if args.action == "inspect" or info["up_to_date"]:
         info["tools"] = {cmd: shutil.which(cmd) for cmd in ("go", "gh", "pnpm", "jq", "oras", "docker")}
         print(json.dumps(info, indent=2))
