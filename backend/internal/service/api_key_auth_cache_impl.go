@@ -14,7 +14,7 @@ import (
 	"github.com/dgraph-io/ristretto"
 )
 
-// v28 preserves Custom pricing/model fields and refreshes the official force_openai_ultrafast field.
+// v29 preserves Custom pricing/model fields and refreshes the official image_price_8k field.
 const apiKeyAuthSnapshotVersion = 29 // v29: group image_price_8k
 
 type apiKeyAuthCacheConfig struct {
