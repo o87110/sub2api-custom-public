@@ -29,6 +29,8 @@ vi.mock('@/composables/useBatchImageAccess', () => ({
   useBatchImageAccess: () => ({ canUseBatchImage: { value: false }, refreshBatchImageAccess: vi.fn() })
 }))
 vi.mock('@/components/common/VersionBadge.vue', () => ({ default: { template: '<span />' } }))
+// Custom: the sidebar renders the Custom updater VersionBadge, which loads the API client.
+vi.mock('@/custom/updater/components/VersionBadge.vue', () => ({ default: { template: '<span />' } }))
 
 enableAutoUnmount(afterEach)
 
