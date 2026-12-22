@@ -141,6 +141,17 @@ grep -Fq 'full-backend-unit, full-backend-integration, full-backend-build, full-
 grep -Fq 'if: ${{ always() && needs.verify-target.outputs.is_full_validation == '\''true'\'' }}' "$backend_ci" ||
   fail "full validation does not run after a failed or skipped backend path"
 
+apple_job="$(job_block "$backend_ci" apple)"
+shell_job="$(job_block "$backend_ci" shell)"
+grep -Fqx '    runs-on: macos-15-intel' <<<"$apple_job" || fail "missing native Apple runner"
+grep -Fq "needs.impact.outputs.apple_changed == 'true'" <<<"$apple_job" || fail "Apple path filter missing"
+grep -Fq 'apple-container-test.sh' <<<"$apple_job" || fail "missing Apple tests"
+grep -Fqx '    runs-on: ubuntu-latest' <<<"$(job_block "$backend_ci" shell-linux)" || fail "missing Linux shell tests"
+grep -Fq 'needs.apple.result' <<<"$shell_job" || fail "missing Apple result"
+grep -Fq 'needs.shell-linux.result' <<<"$shell_job" || fail "missing Linux result"
+grep -Fq 'REQUIRED: ${{ needs.impact.outputs.apple_changed }}' <<<"$shell_job" || fail "Apple decision mismatch"
+grep -Fq 'true/success|false/skipped)' <<<"$shell_job" || fail "missing strict Apple aggregation"
+
 for job in boundaries shell; do
   block="$(job_block "$backend_ci" "$job")"
   grep -Fq 'verify-target' <<<"$block" ||
@@ -333,6 +344,8 @@ grep -Fq 'candidate_ref="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"' "$backend_ci" ||
   fail "CI does not classify the exact pull request or pushed branch"
 grep -Fq 'if [[ "$candidate_ref" =~ ^upgrade/v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then' "$backend_ci" ||
   fail "CI official-upgrade branch classification is not exact"
+grep -Fq '.pull_request.head.repo.full_name' "$backend_ci" || fail "missing PR repository identity"
+grep -Fq '"$head_repository" == "$GITHUB_REPOSITORY"' "$backend_ci" || fail "fork PR incorrectly delegated"
 [[ "$(grep -Fc "if: needs.verify-target.outputs.is_official_upgrade != 'true'" "$backend_ci")" -eq 2 ]] ||
   fail "CI must defer exactly the final delta and database checks for official upgrades"
 grep -Fq "if: needs.verify-target.outputs.is_official_upgrade == 'true'" \

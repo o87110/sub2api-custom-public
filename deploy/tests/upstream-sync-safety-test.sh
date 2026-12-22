@@ -681,6 +681,50 @@ for approval_tag in "${malicious_approval_tags[@]}"; do
   fi
 done
 
+# Exercise the trusted validate-only resolver with synthetic PR metadata.
+sed -n '/^  context:$/,/^  ordinary:$/p' "$gate_workflow" > "$tmp_dir/context.yml"
+sed -n '/^  ordinary:$/,/^  approvals:$/p' "$gate_workflow" > "$tmp_dir/ordinary.yml"
+for job in context ordinary; do
+  if grep -Eq ': write$' "$tmp_dir/$job.yml"; then fail "write permissions in $job"; fi
+done
+grep -Fq 'origin/main:deploy/upstream/validate-upgrade-report-maintenance.sh' "$tmp_dir/ordinary.yml"
+grep -Fq 'introduced-official-tags.txt' "$tmp_dir/ordinary.yml"
+grep -Fq 'ref: ${{ needs.context.outputs.base_sha }}' "$tmp_dir/ordinary.yml"
+grep -Fq '"$(git rev-parse FETCH_HEAD)" == "$HEAD_SHA"' "$tmp_dir/ordinary.yml"
+fail_if_present "ordinary validation must never check out PR code" 'ref: ${{ needs.context.outputs.head_sha }}' "$tmp_dir/ordinary.yml"
+grep -Fq 'needs.context.outputs.is_upgrade == '\''false' "$tmp_dir/ordinary.yml"
+sed -n '/^        run: |$/,$p' "$tmp_dir/context.yml" |
+  sed '1d; /^  ordinary:$/d; s/^          //' > "$tmp_dir/context.sh"
+mkdir -p "$tmp_dir/resolve-bin"
+cat > "$tmp_dir/resolve-bin/gh" <<'EOF'
+#!/usr/bin/env bash
+[[ "$1" == api && "$2" == repos/test/repo/pulls/1 ]] || exit 1
+printf 'main\t%s\t%s\t%s\ttest/repo\topen\tfalse\t\n' "$GITHUB_SHA" "$TEST_REF" "$TEST_HEAD"
+EOF
+chmod +x "$tmp_dir/resolve-bin/gh"
+trusted_sha=1111111111111111111111111111111111111111
+exact_head=2222222222222222222222222222222222222222
+ordinary_dispatch=(
+  "PATH=$tmp_dir/resolve-bin:$PATH" GITHUB_EVENT_NAME=workflow_dispatch GITHUB_REPOSITORY=test/repo
+  GITHUB_REF=refs/heads/main GITHUB_SHA="$trusted_sha" GITHUB_OUTPUT="$tmp_dir/ordinary.outputs"
+  TEST_REF=fix/recovery TEST_HEAD="$exact_head" INPUT_PR_NUMBER=1 INPUT_VALIDATE_ONLY=true
+  INPUT_EXPECTED_HEAD_SHA="$exact_head" INPUT_EXPECTED_BASE_SHA="$trusted_sha"
+  INPUT_APPROVE_PROTECTED_CHANGES=false INPUT_APPROVE_DATABASE_CHANGES=false
+  INPUT_APPROVED_DATABASE_BASE_COMMIT= INPUT_APPROVED_DATABASE_FINGERPRINT=
+  INPUT_APPROVED_OFFICIAL_TAG= INPUT_RESUME_FINALIZATION=false
+)
+env "${ordinary_dispatch[@]}" /bin/bash "$tmp_dir/context.sh"
+grep -Fxq 'is_upgrade=false' "$tmp_dir/ordinary.outputs"
+env "${ordinary_dispatch[@]}" INPUT_VALIDATE_ONLY=false TEST_REF=upgrade/v1.2.3 /bin/bash "$tmp_dir/context.sh"
+grep -Fxq 'is_upgrade=true' "$tmp_dir/ordinary.outputs"
+for invalid in TEST_REF=upgrade/v1.2.3 TEST_HEAD="$trusted_sha" INPUT_EXPECTED_BASE_SHA="$exact_head" \
+  INPUT_APPROVE_PROTECTED_CHANGES=true INPUT_APPROVE_DATABASE_CHANGES=true \
+  INPUT_RESUME_FINALIZATION=true INPUT_APPROVED_OFFICIAL_TAG=v1.2.3 GITHUB_REF=refs/heads/feature; do
+  if env "${ordinary_dispatch[@]}" "$invalid" /bin/bash "$tmp_dir/context.sh" >/dev/null 2>&1; then
+    fail "ordinary recovery accepted $invalid"
+  fi
+done
+
 sed -n '/^  required_validation:/,/^  publish_validation_status:/p' \
   "$gate_workflow" > "$tmp_dir/required-validation.yml"
 grep -Fq 'name: Internal upgrade validation aggregate' "$tmp_dir/required-validation.yml"
@@ -691,6 +735,7 @@ grep -Fq 'case "$IS_UPGRADE" in' "$tmp_dir/required-validation.yml"
 grep -Fq 'if [[ "$result" != "success" ]]; then' "$tmp_dir/required-validation.yml"
 for result_name in \
   GATE_RESULT \
+  APPROVALS_RESULT \
   BACKEND_RESULT \
   FRONTEND_RESULT \
   RELEASE_PREFLIGHT_RESULT; do
@@ -715,7 +760,9 @@ awk '
 if ! env \
   CONTEXT_RESULT=success \
   IS_UPGRADE=false \
+  ORDINARY_RESULT=success \
   GATE_RESULT=skipped \
+  APPROVALS_RESULT=skipped \
   BACKEND_RESULT=skipped \
   FRONTEND_RESULT=skipped \
   RELEASE_PREFLIGHT_RESULT=skipped \
@@ -727,6 +774,7 @@ fi
 
 successful_upgrade_results=(
   GATE_RESULT=success
+  APPROVALS_RESULT=success
   BACKEND_RESULT=success
   FRONTEND_RESULT=success
   RELEASE_PREFLIGHT_RESULT=success
@@ -745,6 +793,7 @@ if ! env \
   CONTEXT_RESULT=success \
   IS_UPGRADE=true \
   GATE_RESULT=success \
+  APPROVALS_RESULT=success \
   BACKEND_RESULT=success \
   FRONTEND_RESULT=success \
   RELEASE_PREFLIGHT_RESULT=skipped \
@@ -757,6 +806,7 @@ if env \
   CONTEXT_RESULT=success \
   IS_UPGRADE=true \
   GATE_RESULT=success \
+  APPROVALS_RESULT=success \
   BACKEND_RESULT=success \
   FRONTEND_RESULT=success \
   RELEASE_PREFLIGHT_RESULT=success \
@@ -766,7 +816,17 @@ if env \
   exit 1
 fi
 
-for rejected_result in failure cancelled skipped neutral; do
+for rejected_result in failure cancelled skipped neutral ""; do
+  for job in APPROVALS_RESULT BACKEND_RESULT FRONTEND_RESULT RELEASE_PREFLIGHT_RESULT; do
+    if env CONTEXT_RESULT=success IS_UPGRADE=true "${successful_upgrade_results[@]}" \
+      "$job=$rejected_result" /bin/bash "$tmp_dir/required-validation.sh" >/dev/null 2>&1; then
+      fail "unexpected acceptance of $job=$rejected_result"
+    fi
+  done
+  if env CONTEXT_RESULT=success IS_UPGRADE=false ORDINARY_RESULT="$rejected_result" \
+    /bin/bash "$tmp_dir/required-validation.sh" >/dev/null 2>&1; then
+    fail "ordinary PR must pass trusted validation"
+  fi
   if env \
     CONTEXT_RESULT=success \
     IS_UPGRADE=true \
@@ -821,7 +881,8 @@ grep -Fq -- "-f context='Required upgrade validation'" "$tmp_dir/publish-validat
 grep -Fq 'statuses/${HEAD_SHA}' "$tmp_dir/publish-validation-status.yml"
 
 awk '
-  /^        run: \|$/ { capture=1; next }
+  /- name: Publish trusted result/ { publish=1 }
+  publish && /^        run: \|$/ { capture=1; next }
   capture && /^  [A-Za-z0-9_-]+:/ { exit }
   capture {
     if ($0 ~ /^          /) {
