@@ -124,57 +124,6 @@ validate_path() {
   esac
 }
 
-actual_status() {
-  awk -F '\t' -v path="$1" '$2 == path { print $1 }' "$actual"
-}
-
-base_blob_paths=()
-base_blob_values=()
-candidate_blob_paths=()
-candidate_blob_values=()
-while IFS= read -r -d '' record; do
-  metadata="${record%%$'\t'*}"
-  path="${record#*$'\t'}"
-  blob_index="${#base_blob_paths[@]}"
-  base_blob_paths[$blob_index]="$path"
-  base_blob_values[$blob_index]="${metadata##* }"
-done < <(git -C "$repo_root" ls-tree -rz "$CUSTOM_UPSTREAM_BASE_COMMIT")
-while IFS= read -r -d '' record; do
-  metadata="${record%%$'\t'*}"
-  path="${record#*$'\t'}"
-  blob_index="${#candidate_blob_paths[@]}"
-  candidate_blob_paths[$blob_index]="$path"
-  candidate_blob_values[$blob_index]="${metadata##* }"
-done < <(git -C "$repo_root" ls-tree -rz "$candidate_tree")
-
-blob_at() {
-  local object="$1"
-  local requested_path="$2"
-  local blob_index
-
-  case "$object" in
-    "$CUSTOM_UPSTREAM_BASE_COMMIT")
-      for ((blob_index = 0; blob_index < ${#base_blob_paths[@]}; blob_index++)); do
-        if [[ "${base_blob_paths[$blob_index]}" == "$requested_path" ]]; then
-          printf '%s' "${base_blob_values[$blob_index]}"
-          return
-        fi
-      done
-      ;;
-    "$candidate_tree")
-      for ((blob_index = 0; blob_index < ${#candidate_blob_paths[@]}; blob_index++)); do
-        if [[ "${candidate_blob_paths[$blob_index]}" == "$requested_path" ]]; then
-          printf '%s' "${candidate_blob_values[$blob_index]}"
-          return
-        fi
-      done
-      ;;
-    *)
-      fail "unexpected Blob lookup object: $object"
-      ;;
-  esac
-}
-
 thin_bridge_allowed() {
   case "$1" in
       backend/cmd/server/wire.go | \
@@ -364,9 +313,17 @@ thin_bridge_allowed() {
   esac
 }
 
+python_bin="${PYTHON:-python}"
+if ! command -v "$python_bin" >/dev/null 2>&1; then
+  python_bin=python3
+fi
+command -v "$python_bin" >/dev/null 2>&1 || fail "python is required for thin bridge validation"
+"$python_bin" "$repo_root/tools/upgrade_git_index.py" \
+  "$repo_root" "$CUSTOM_UPSTREAM_BASE_COMMIT" "$candidate_tree" "$rows" "$shadow_map" > "$tmp_dir/indexed.tsv"
+
 while IFS=$'\t' read -r \
   path initial_status decision expected_status category base_blob final_blob \
-  shadow_source shadow_target verification reason; do
+  shadow_source shadow_target verification reason base_actual candidate_blob status mapped; do
   validate_path "$path"
   [[ "$initial_status" =~ ^[AMD]$ ]] ||
     fail "invalid initial status for $path: $initial_status"
@@ -380,12 +337,10 @@ while IFS=$'\t' read -r \
       ;;
   esac
 
-  base_actual="$(blob_at "$CUSTOM_UPSTREAM_BASE_COMMIT" "$path")"
-  [[ -n "$base_actual" ]] || base_actual="@absent"
   [[ "$base_blob" == "$base_actual" ]] ||
     fail "baseline Blob mismatch for $path"
 
-  status="$(actual_status "$path")"
+  [[ "$status" != "-" ]] || status=""
   if [[ "$decision" == "restore" ]]; then
     [[ "$expected_status" == "RESTORED" &&
        "$category" =~ ^(whole-file-restore|official-thin-bridge-preflight)$ ]] ||
@@ -394,7 +349,6 @@ while IFS=$'\t' read -r \
     is_sha "$base_blob" || fail "restored path must exist in the baseline: $path"
     [[ "$final_blob" == "$base_blob" ]] ||
       fail "restored final Blob must equal baseline Blob: $path"
-    candidate_blob="$(blob_at "$candidate_tree" "$path")"
     [[ "$candidate_blob" == "$base_blob" ]] ||
       fail "restored candidate Blob differs from baseline: $path"
   elif [[ "$decision" == "keep" ]]; then
@@ -402,7 +356,6 @@ while IFS=$'\t' read -r \
       fail "kept path has invalid expected status: $path"
     [[ "$status" == "$expected_status" ]] ||
       fail "actual status for $path is ${status:-absent}, expected $expected_status"
-    candidate_blob="$(blob_at "$candidate_tree" "$path")"
     [[ -n "$candidate_blob" ]] || candidate_blob="@absent"
     if [[ "$final_blob" == "@self" ]]; then
       [[ "$path" == ".github/custom-upstream-delta.tsv" ]] ||
@@ -429,13 +382,9 @@ while IFS=$'\t' read -r \
   if [[ "$shadow_source" != "-" || "$shadow_target" != "-" ]]; then
     [[ "$shadow_source" != "-" && "$shadow_target" != "-" ]] ||
       fail "shadow source and target must be declared together: $path"
-    awk -F '\t' -v source="$shadow_source" -v target="$shadow_target" '
-      $1 !~ /^#/ && index("|" $1 "|", "|" source "|") &&
-      index("|" $2 "|", "|" target "|") { found = 1 }
-      END { exit !found }
-    ' "$shadow_map" || fail "ledger shadow relation is not in the exact shadow map: $path"
+    [[ "$mapped" == True ]] || fail "ledger shadow relation is not in the exact shadow map: $path"
   fi
-done < "$rows"
+done < "$tmp_dir/indexed.tsv"
 
 LC_ALL=C sort -u "$seen_actual" -o "$seen_actual"
 cut -f2 "$actual" | LC_ALL=C sort -u > "$tmp_dir/actual-paths.txt"
@@ -445,11 +394,6 @@ if ! cmp -s "$seen_actual" "$tmp_dir/actual-paths.txt"; then
   exit 1
 fi
 
-python_bin="${PYTHON:-python}"
-if ! command -v "$python_bin" >/dev/null 2>&1; then
-  python_bin=python3
-fi
-command -v "$python_bin" >/dev/null 2>&1 || fail "python is required for thin bridge validation"
 thin_bridge_args=(
   --repo-root "$repo_root"
   --baseline "$CUSTOM_UPSTREAM_BASE_COMMIT"

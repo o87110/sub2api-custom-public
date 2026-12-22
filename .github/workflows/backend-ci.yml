@@ -184,6 +184,8 @@ jobs:
       - name: Test custom Python validators
         run: |
           python -m unittest discover -s tools -p 'test_validate_pnpm_audit.py' -v
+          python -m unittest discover -s tools -p 'test_*upgrade*.py' -v
+          /bin/bash deploy/tests/upgrade-generation-test.sh
           python -m unittest discover -s tools -p 'test_validate_custom_thin_bridges.py' -v
 
   shell-linux:
