@@ -181,6 +181,17 @@ sync/gate 保护模式与 CODEOWNERS（该官方测试因 25 参数签名适配�
 补录不修改业务实现、结构校验或历史预算；生产发布等待补录后的准确 `main` 提交通过
 CI，已有 Vendor Tag 不移动。
 
+官方 v0.2.31 的薄桥预算按官方提交
+`eb78a3370021d777dba47b3c5774e8165c49eea3` 精确登记 46 个非默认预算的薄桥：41 个数值与
+v0.2.30 相同；`admin_group.go` 为 `+158/-88`、`api_key_auth_cache_impl.go` 为 `+17/-2`、
+`subscription_service.go` 为 `+193/-32`，随官方增量与冲突解决变化；`backend/cmd/server/wire.go`
+（`+33/-3`）因官方为应用新增蓝绿生命周期的 Wire 接线而偏离默认预算，
+`gateway_scheduling.go`（`+44/-1`）因官方把选号结果提为局部变量而少计一行删除，两者首次登记。
+按合并后 `main` 的方式逐行驱动校验器，官方提交不需要新的基线专属调用规则；默认登记表、旧基线、
+校验器代码与其单测均未改。官方新增的 `AppSidebar.channels.spec.ts` 因二改侧边栏渲染二改更新器
+徽标而需要一个组件桩，该路径先进入 sync/gate 保护模式与 CODEOWNERS。预算、登记与保护模式先
+独立合入可信 `main`，升级 PR 再合入该提交。
+
 官方 v0.2.30 的薄桥预算按官方提交
 `bbdd6de93857a7c3c1a678488f9a963ba4406896` 精确登记 44 个非默认预算的薄桥：41 个数值与
 v0.2.29 相同，`openai_gateway_handler.go` 为 `+131/-53`、`openai_gateway_forward.go` 为

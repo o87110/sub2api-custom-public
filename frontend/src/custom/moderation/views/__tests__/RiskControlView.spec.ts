@@ -1206,6 +1206,59 @@ describe('admin RiskControlView', () => {
     expect(rowText).toContain('未计入')
   })
 
+  it('renders claude_safeguard and openai_safety badges and shows both prompt and upstream detail in modal', async () => {
+    const safeguardRow = contentModerationLog({
+      id: 11,
+      request_id: 'req-sg',
+      endpoint: '/v1/messages',
+      provider: 'anthropic',
+      model: 'claude-opus-4-6',
+      mode: 'post_upstream',
+      action: 'claude_safeguard',
+      flagged: true,
+      highest_category: 'claude_safeguard:cyber',
+      highest_score: 1,
+      input_excerpt: 'audit https://target.example.com/api/login',
+      error: 'This request triggered cyber-related safeguards.',
+      violation_count: 1,
+      email_sent: true,
+    })
+    const oaiSafetyRow = contentModerationLog({
+      id: 12,
+      request_id: 'req-oai',
+      endpoint: '/v1/responses',
+      provider: 'openai',
+      model: 'gpt-5.4',
+      mode: 'risk_control_log_only',
+      action: 'openai_safety',
+      flagged: true,
+      highest_category: 'openai_safety:invalid_prompt',
+      highest_score: 1,
+      input_excerpt: 'flagged reasoning prompt',
+      error: 'upstream_status=400 code=invalid_prompt\nYour prompt was flagged as potentially violating our usage policy.',
+      violation_count: 0,
+    })
+    listLogs.mockResolvedValue({ items: [safeguardRow, oaiSafetyRow], total: 2, page: 1, page_size: 20, pages: 1 })
+    const wrapper = mountRiskControlView()
+
+    await flushPromises()
+    const sgBadge = wrapper.findAll('span.rounded-md').find((el) => el.text() === 'admin.riskControl.action.claudeSafeguard')
+    expect(sgBadge).toBeDefined()
+    expect(sgBadge!.classes()).toContain('bg-red-100')
+
+    const oaiBadge = wrapper.findAll('span.rounded-md').find((el) => el.text() === 'admin.riskControl.action.openaiSafety')
+    expect(oaiBadge).toBeDefined()
+    expect(oaiBadge!.classes()).toContain('bg-pink-100')
+    expect(oaiBadge!.classes()).not.toContain('bg-amber-100')
+    const oaiRowText = (oaiBadge!.element as HTMLElement).closest('tr')?.textContent ?? ''
+    expect(oaiRowText).toContain('未计入')
+
+    await findButtonByText(wrapper, 'audit https://target.example.com/api/login').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('audit https://target.example.com/api/login')
+    expect(wrapper.get('[data-test="input-detail-upstream-error"]').text()).toContain('This request triggered cyber-related safeguards.')
+  })
+
   it('loads and saves excluded_account_ids under scope settings', async () => {
     // 二改页面会把审计分组过滤为实际存在的分组，需提供分组夹具以保留 [1, 2]。
     getGroups.mockResolvedValue([groupFixture(1, 'Group One'), groupFixture(2, 'Group Two')])

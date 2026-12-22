@@ -56,7 +56,7 @@ func TestViolationCounterExcludesLogOnlyEvidence(t *testing.T) {
 
 	counter := NewViolationCounter(db)
 	since := time.Now().Add(-time.Hour)
-	mock.ExpectQuery(regexp.QuoteMeta("AND action <> 'cyber_policy_out_of_scope'\n  AND mode <> 'cyber_log_only'\n  AND mode <> 'risk_control_log_only'\n  AND ($3::bool IS FALSE OR action <> 'cyber_policy')")).
+	mock.ExpectQuery(regexp.QuoteMeta("AND action <> 'cyber_policy_out_of_scope'\n  AND mode <> 'cyber_log_only'\n  AND mode <> 'risk_control_log_only'\n  AND ($3::bool IS FALSE OR action NOT IN ('cyber_policy', 'claude_safeguard'))")).
 		WithArgs(int64(1001), since, false).
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
 
@@ -74,7 +74,7 @@ func TestViolationCounterAPIAuditCountExcludesLogOnlyEvidence(t *testing.T) {
 
 	counter := NewViolationCounter(db)
 	since := time.Now().Add(-24 * time.Hour)
-	mock.ExpectQuery(regexp.QuoteMeta("AND action IN ('allow', 'block', 'cyber_policy')\n  AND mode <> 'cyber_log_only'\n  AND mode <> 'risk_control_log_only'")).
+	mock.ExpectQuery(regexp.QuoteMeta("AND action IN ('allow', 'block', 'cyber_policy', 'claude_safeguard')\n  AND mode <> 'cyber_log_only'\n  AND mode <> 'risk_control_log_only'")).
 		WithArgs(int64(1001), since).
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
 
@@ -92,7 +92,7 @@ func TestViolationCounterPreservesCyberPolicyExclusionParameter(t *testing.T) {
 
 	counter := NewViolationCounter(db)
 	since := time.Now().Add(-time.Hour)
-	mock.ExpectQuery(regexp.QuoteMeta("AND ($3::bool IS FALSE OR action <> 'cyber_policy')")).
+	mock.ExpectQuery(regexp.QuoteMeta("AND ($3::bool IS FALSE OR action NOT IN ('cyber_policy', 'claude_safeguard'))")).
 		WithArgs(int64(1001), since, true).
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(3))
 
@@ -136,7 +136,7 @@ func TestViolationCounterCountsOnlyAPIAuditActions(t *testing.T) {
 
 	counter := NewViolationCounter(db)
 	since := time.Now().Add(-24 * time.Hour)
-	mock.ExpectQuery(regexp.QuoteMeta("AND action IN ('allow', 'block', 'cyber_policy')")).
+	mock.ExpectQuery(regexp.QuoteMeta("AND action IN ('allow', 'block', 'cyber_policy', 'claude_safeguard')")).
 		WithArgs(int64(1001), since).
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(4))
 

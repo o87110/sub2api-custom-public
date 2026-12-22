@@ -576,7 +576,10 @@ func TestCustomModerationExcerptBoundaries(t *testing.T) {
 	require.Contains(t, customLog.InputExcerpt, "风控绕过")
 	require.Contains(t, customLog.InputExcerpt, "[已脱敏]")
 	require.NotContains(t, customLog.InputExcerpt, "abc123456789xyz")
-	require.NotContains(t, customLog.InputExcerpt, "https://example.com/private/path")
+	// Official v0.2.31 keeps ordinary URLs in the redacted text and masks only sensitive
+	// query values, so the keyword context now retains the request URL with its token masked.
+	require.Contains(t, customLog.InputExcerpt, "https://example.com/private/path?token=[已脱敏]")
+	require.NotContains(t, customLog.InputExcerpt, "abc123")
 	require.Equal(t, "风控绕过", customLog.MatchedKeyword)
 }
 
