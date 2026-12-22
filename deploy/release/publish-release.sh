@@ -31,6 +31,7 @@ EOF
   exit 2
 }
 
+verify_only=false
 tag=""
 tag_ref_oid=""
 commit=""
@@ -40,6 +41,7 @@ current_payload_artifact_id=""
 current_payload_artifact_digest=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --verify-only) verify_only=true; shift ;;
     --tag) tag="${2:-}"; shift 2 ;;
     --tag-ref-oid) tag_ref_oid="${2:-}"; shift 2 ;;
     --commit) commit="${2:-}"; shift 2 ;;
@@ -140,8 +142,7 @@ validate_manifest() {
       (.producer.run_attempt | type == "number" and . > 0) and
       (.payload_artifact.id | type == "number" and . > 0) and
       (.payload_artifact.digest | test("^sha256:[0-9a-f]{64}$")) and
-      (.payload_artifact.name |
-        test("^release-payload-v[0-9]+\\.[0-9]+\\.[0-9]+-custom\\.[0-9]+-[0-9]+-[0-9]+$")) and
+      .payload_artifact.name == ("release-payload-" + $tag + "-" + (.producer.run_id | tostring) + "-" + (.producer.run_attempt | tostring)) and
       (
         (has("build_inputs") | not) or
         (
@@ -167,6 +168,9 @@ validate_manifest() {
       ) and
       (.payload_content_sha256 | test("^[0-9a-f]{64}$")) and
       (.assets | length) == 3 and
+      ([.assets[].name] | sort) == (["checksums.txt",
+        ("sub2api_" + $tag[1:] + "_linux_amd64.tar.gz"),
+        ("sub2api_" + $tag[1:] + "_linux_arm64.tar.gz")] | sort) and
       ([.assets[].name] | unique | length) == 3 and
       ([.assets[].name] | index("checksums.txt")) != null and
       ([.assets[].sha256 | test("^[0-9a-f]{64}$")] | all) and
@@ -332,14 +336,7 @@ validate_payload() {
       fail "payload asset digest mismatch: $name"
   done < <(jq -r '.assets[] | [.name, .sha256] | @tsv' "$manifest")
 
-  version="${tag#v}"
-  for name in "sub2api_${version}_linux_amd64.tar.gz" "sub2api_${version}_linux_arm64.tar.gz"; do
-    count="$(awk -v name="$name" '$2 == name && $1 ~ /^[0-9a-fA-F]{64}$/ { count++ } END { print count + 0 }' "$payload/assets/checksums.txt")"
-    [[ "$count" -eq 1 ]] || fail "checksum entry is not unique for $name"
-    checksum="$(awk -v name="$name" '$2 == name { print tolower($1) }' "$payload/assets/checksums.txt")"
-    expected="$(jq -r --arg name "$name" '.assets[] | select(.name == $name) | .sha256' "$manifest")"
-    [[ "$checksum" == "$expected" ]] || fail "checksums.txt disagrees with release manifest for $name"
-  done
+  verify_archive_checksums "$manifest" "$payload/assets/checksums.txt"
 
   index_digest="$(jq -r '.oci.index_digest' "$manifest")"
   local_index="$tmp_dir/local-index.json"
@@ -495,6 +492,10 @@ verify_release_assets() {
   [[ "$actual_names" == "$expected_names" ]] ||
     fail "Release assets do not exactly match the authoritative manifest"
 
+  # Normalize native Windows jq's TSV line terminators, never asset bytes.
+  jq -r '.assets[] | [.name, .sha256] | @tsv' "$manifest" |
+    sed 's/\r$//' > "$tmp_dir/manifest-assets.tsv"
+  [[ "$(wc -l < "$tmp_dir/manifest-assets.tsv")" -eq 3 ]] || fail "missing asset digests"
   while IFS=$'\t' read -r name expected_sha; do
     matches="$(query_release_asset "$release" "$name")"
     [[ "$(jq 'length' <<<"$matches")" -eq 1 ]] ||
@@ -504,8 +505,62 @@ verify_release_assets() {
     download_release_asset "$asset_id" "$tmp_dir/remote-$name" "$asset_digest"
     [[ "$(sha256sum "$tmp_dir/remote-$name" | awk '{print $1}')" == "$expected_sha" ]] ||
       fail "Release asset bytes differ from manifest: $name"
-  done < <(jq -r '.assets[] | [.name, .sha256] | @tsv' "$manifest")
+  done < "$tmp_dir/manifest-assets.tsv"
 }
+
+verify_archive_checksums() {
+  local manifest="$1" checksums="$2" version name count checksum expected
+  [[ "$(awk 'NF { n++ } END { print n+0 }' "$checksums")" == 2 ]] ||
+    fail "checksums.txt must contain exactly two archive entries"
+  version="${tag#v}"
+  for name in "sub2api_${version}_linux_amd64.tar.gz" "sub2api_${version}_linux_arm64.tar.gz"; do
+    count="$(awk -v name="$name" 'NF == 2 && $2 == name && $1 ~ /^[0-9a-fA-F]{64}$/ { count++ } END { print count + 0 }' "$checksums")"
+    [[ "$count" -eq 1 ]] || fail "checksum entry is not unique for $name"
+    checksum="$(awk -v name="$name" '$2 == name { print tolower($1) }' "$checksums")"
+    expected="$(jq -r --arg name "$name" '.assets[] | select(.name == $name) | .sha256' "$manifest")"
+    [[ "$checksum" == "$expected" ]] || fail "checksums.txt disagrees with release manifest for $name"
+  done
+}
+
+verify_published_release() {
+  local records published asset manifest="$tmp_dir/published-manifest.json"
+  verify_tag_unchanged
+  records="$(query_release)"
+  published="$(jq -ce 'select(length == 1) | .[0] |
+    select(.draft == false and .prerelease == false and .published_at != null)' <<<"$records")" ||
+    fail "expected one public final Release"
+  validate_release_notes "$published"
+  asset="$(query_release_asset "$published" release-manifest.json | jq -ce 'select(length == 1) | .[0]')"
+  download_release_asset "$(jq -er '.id' <<<"$asset")" "$manifest" "$(jq -er '.digest' <<<"$asset")"
+  validate_manifest "$manifest"
+  if [[ "$verify_only" == true ]]; then
+    local producer attempt
+    producer="$(jq -er '.producer.run_id' "$manifest")"
+    attempt="$(jq -er '.producer.run_attempt' "$manifest")"
+    [[ "$producer" =~ ^[1-9][0-9]*$ && "$attempt" =~ ^[1-9][0-9]*$ ]]
+    gh api "repos/$GITHUB_REPOSITORY/actions/runs/$producer/attempts/$attempt" |
+      jq -e --slurpfile manifest "$manifest" '
+        $manifest[0] as $m | .repository.full_name == $m.repository and
+        .path == $m.producer.workflow and .id == $m.producer.run_id and
+        .run_attempt == $m.producer.run_attempt and .event == $m.producer.event and
+        .head_sha == $m.producer.workflow_commit and .status == "completed" and
+        .head_branch == (if .event == "push" then $m.tag else "main" end)' >/dev/null ||
+      fail "unverified Release producer"
+  fi
+  if [[ -n "${authoritative_manifest:-}" ]]; then
+    cmp -s "$manifest" "$authoritative_manifest" || fail "published manifest was replaced"
+  fi
+  verify_release_assets "$published" "$manifest"
+  verify_archive_checksums "$manifest" "$tmp_dir/remote-checksums.txt"
+  verify_remote_oci "$manifest"
+  verify_tag_unchanged
+  echo "Verified published Release $tag @ $commit including GitHub assets and GHCR"
+}
+
+if [[ "$verify_only" == true ]]; then
+  verify_published_release
+  exit 0
+fi
 
 printf '%s\n' "${GHCR_TOKEN:-${GH_TOKEN:-}}" |
   oras login ghcr.io \
@@ -600,9 +655,7 @@ case "$manifest_action" in
 esac
 
 if [[ "$release_state" == "published" ]]; then
-  validate_release_notes "$release"
-  verify_release_assets "$release" "$authoritative_manifest"
-  verify_remote_oci "$authoritative_manifest"
+  verify_published_release
   echo "published Release is read-only and matches the authoritative manifest"
   exit 0
 fi
@@ -739,4 +792,5 @@ gh release edit "$tag" \
   --draft=false \
   --verify-tag
 
+verify_published_release
 echo "Release $tag published from one verified payload and OCI layout"

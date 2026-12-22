@@ -15,6 +15,7 @@ manifest_builder="$repo_root/deploy/release/create-release-manifest.sh"
 publisher="$repo_root/deploy/release/publish-release.sh"
 release_policy="$repo_root/deploy/release/release-state-policy.sh"
 release_notes_tool="$repo_root/deploy/release/release-notes.sh"
+resolver="$repo_root/deploy/release/resolve-required-ci.sh"
 ci_waiter="$repo_root/deploy/release/wait-for-required-ci.sh"
 release_inputs_classifier="$repo_root/deploy/release/release-inputs-changed.sh"
 frontend_tool="$repo_root/deploy/release/frontend-dist.sh"
@@ -283,8 +284,14 @@ set -euo pipefail
 if [[ "${1:-} ${2:-}" == "run list" ]]; then
   case "${FAKE_CI_SCENARIO:-success}" in
     success)
-      printf '101\tcompleted\tsuccess\t%s\tmain\tworkflow_dispatch\n' \
+      printf '101\tcompleted\tsuccess\t%s\tmain\tworkflow_dispatch\t2\n' \
         "$FAKE_TARGET_SHA"
+      ;;
+    drift)
+      count=2
+      if [[ -s "$FAKE_STATE_FILE" ]]; then count=$(<"$FAKE_STATE_FILE"); fi
+      printf '%s\n' "$((count+1))" > "$FAKE_STATE_FILE"
+      printf '105\tcompleted\tsuccess\t%s\tmain\tworkflow_dispatch\t%s\n' "$FAKE_TARGET_SHA" "$count"
       ;;
     delayed)
       count=0
@@ -294,16 +301,16 @@ if [[ "${1:-} ${2:-}" == "run list" ]]; then
       count=$((count + 1))
       printf '%s\n' "$count" > "$FAKE_STATE_FILE"
       if [[ "$count" -gt 1 ]]; then
-        printf '102\tcompleted\tsuccess\t%s\tmain\tworkflow_dispatch\n' \
+        printf '102\tcompleted\tsuccess\t%s\tmain\tworkflow_dispatch\t2\n' \
           "$FAKE_TARGET_SHA"
       fi
       ;;
     failed)
-      printf '103\tcompleted\tfailure\t%s\tmain\tworkflow_dispatch\n' \
+      printf '103\tcompleted\tfailure\t%s\tmain\tworkflow_dispatch\t2\n' \
         "$FAKE_TARGET_SHA"
       ;;
     boundary-failed)
-      printf '104\tcompleted\tsuccess\t%s\tmain\tworkflow_dispatch\n' \
+      printf '104\tcompleted\tsuccess\t%s\tmain\tworkflow_dispatch\t2\n' \
         "$FAKE_TARGET_SHA"
       ;;
     *)
@@ -314,6 +321,7 @@ if [[ "${1:-} ${2:-}" == "run list" ]]; then
 fi
 
 if [[ "${1:-} ${2:-}" == "run view" ]]; then
+  [[ "$*" == *"--attempt 2"* ]] || exit 93
   if [[ "${FAKE_CI_SCENARIO:-success}" == "boundary-failed" ]]; then
     printf 'completed\tfailure\n'
   else
@@ -372,6 +380,11 @@ if PATH="$ci_wait_tmp/bin:$PATH" \
       --workflow backend-ci.yml \
       --sha "$fixture_sha" >/dev/null 2>&1; then
   fail "exact-SHA CI waiter accepted a failed boundaries job"
+fi
+if PATH="$ci_wait_tmp/bin:$PATH" FAKE_CI_SCENARIO=drift FAKE_STATE_FILE="$ci_wait_tmp/drift" \
+  FAKE_TARGET_SHA="$fixture_sha" /bin/bash "$ci_waiter" --repo o87110/sub2api-custom-public \
+      --workflow backend-ci.yml --sha "$fixture_sha" >/dev/null 2>&1; then
+  fail "CI waiter accepted an attempt change during validation"
 fi
 rm -rf "$ci_wait_tmp"
 
@@ -586,7 +599,7 @@ EOF
   older_success_newer_failure="$(
     jq -nc --arg sha "$fixture_commit" '[
       {
-        databaseId: 101,
+        attempt: 1, databaseId: 101,
         status: "completed",
         conclusion: "success",
         headSha: $sha,
@@ -595,7 +608,7 @@ EOF
         createdAt: "2026-07-24T01:00:00Z"
       },
       {
-        databaseId: 202,
+        attempt: 1, databaseId: 202,
         status: "completed",
         conclusion: "failure",
         headSha: $sha,
@@ -625,7 +638,7 @@ EOF
   older_failure_newer_success="$(
     jq -nc --arg sha "$fixture_commit" '[
       {
-        databaseId: 101,
+        attempt: 1, databaseId: 101,
         status: "completed",
         conclusion: "failure",
         headSha: $sha,
@@ -634,7 +647,7 @@ EOF
         createdAt: "2026-07-24T01:00:00Z"
       },
       {
-        databaseId: 202,
+        attempt: 1, databaseId: 202,
         status: "completed",
         conclusion: "success",
         headSha: $sha,
@@ -690,17 +703,22 @@ fail_if_present \
   "Release preflight must not retain checkout credentials for extra fetches" \
   'git fetch origin' \
   "$preflight"
-grep -Fq -- '--workflow backend-ci.yml' "$preflight"
-grep -Fq '.headBranch == "main"' "$preflight"
-grep -Fq '.event == "push" or .event == "workflow_dispatch"' "$preflight"
-grep -Fq -- '--json databaseId,status,conclusion,headSha,headBranch,event,createdAt' "$preflight"
-grep -Fq 'sort_by(.createdAt, .databaseId)' "$preflight"
-grep -Fq 'last |' "$preflight"
+for caller in "$ci_waiter" "$preflight"; do
+  grep -Fq 'resolve-required-ci.sh' "$caller"
+  grep -Fq 'require_successful_ci' "$caller"
+done
+grep -Fq -- '--attempt "$attempt"' "$resolver"
+grep -Fq -- '--workflow backend-ci.yml' "$resolver"
+grep -Fq '.headBranch == "main"' "$resolver"
+grep -Fq '.event == "push" or .event == "workflow_dispatch"' "$resolver"
+grep -Fq -- '--json databaseId,status,conclusion,headSha,headBranch,event,createdAt' "$resolver"
+grep -Fq 'sort_by(.createdAt, .databaseId)' "$resolver"
+grep -Fq 'last |' "$resolver"
 fail_if_present \
   "Release preflight must not discard newer failed CI runs before selecting the latest run" \
   '.conclusion == "success"' \
-  "$preflight"
-grep -Fq '.name == "boundaries"' "$preflight"
+  "$resolver"
+grep -Fq '.name == "boundaries"' "$resolver"
 grep -Fq 'require_successful_ci "$control_commit" "control commit $control_commit"' "$preflight"
 grep -Fq 'control_ci_run_id=$control_ci_state' "$preflight"
 grep -Fq 'published Release has no authoritative release manifest' "$preflight"
@@ -712,8 +730,8 @@ fail_if_present \
   "$preflight"
 
 grep -Fq 'workflow=backend-ci.yml' "$publish_workflow"
-grep -Fq '.headBranch == "main"' "$ci_waiter"
-grep -Fq '.name == "boundaries"' "$ci_waiter"
+grep -Fq '.headBranch == "main"' "$resolver"
+grep -Fq '.name == "boundaries"' "$resolver"
 grep -Fq 'source .github/custom-upstream-baseline.env' "$publish_workflow"
 grep -Fq 'vendor_tag" != "$declared_vendor_tag' "$publish_workflow"
 grep -Fq 'vendor_commit" != "$CUSTOM_UPSTREAM_BASE_COMMIT' "$publish_workflow"

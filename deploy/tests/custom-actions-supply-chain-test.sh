@@ -369,7 +369,7 @@ grep -Fq 'pull_request:' "$security_scan" &&
   fail "Security Scan must not have a pull_request trigger"
 grep -Fq "cron: '0 */6 * * *'" "$repo_root/.github/workflows/upstream-sync.yml" ||
   fail "upstream sync is not scheduled every six hours"
-grep -Fq 'Full validation' "$repo_root/deploy/release/custom-release-preflight.sh" ||
+grep -Fq 'Full validation' "$repo_root/deploy/release/resolve-required-ci.sh" ||
   fail "Release preflight does not require Full validation"
 
 impact_fixture="$(mktemp -d)"

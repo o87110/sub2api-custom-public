@@ -43,41 +43,16 @@ poll_seconds="${PUBLISH_CI_POLL_SECONDS:-15}"
 [[ "$poll_seconds" =~ ^[0-9]+$ && "$poll_seconds" -le 60 ]] ||
   fail "PUBLISH_CI_POLL_SECONDS must be between 0 and 60"
 
-query_run() {
-  gh run list \
-    --repo "$repository" \
-    --workflow "$workflow" \
-    --commit "$target_sha" \
-    --limit 20 \
-    --json databaseId,status,conclusion,headSha,headBranch,event \
-    --jq '
-      map(select(
-        (.event == "push" or .event == "workflow_dispatch") and
-        .headBranch == "main" and
-        .headSha == "'"$target_sha"'"
-      )) |
-      if length == 0 then
-        ""
-      else
-        .[0] |
-        [
-          .databaseId,
-          .status,
-          (if ((.conclusion // "") == "") then "pending" else .conclusion end),
-          .headSha,
-          .headBranch,
-          .event
-        ] |
-        @tsv
-      end
-    '
-}
+[[ "$repository" == "o87110/sub2api-custom-public" && "$workflow" == backend-ci.yml ]] || usage
+GITHUB_REPOSITORY="$repository"
+# shellcheck source=deploy/release/resolve-required-ci.sh
+source "$(dirname "${BASH_SOURCE[0]}")/resolve-required-ci.sh"
 
 for ((attempt = 1; attempt <= max_attempts; attempt++)); do
-  run_state="$(query_run)"
+  run_state="$(find_latest_ci "$target_sha")"
   if [[ -n "$run_state" ]]; then
     IFS=$'\t' read -r \
-      run_id status conclusion head_sha head_branch event_type \
+      run_id status conclusion head_sha head_branch event_type run_attempt \
       <<<"$run_state"
     [[ "$run_id" =~ ^[0-9]+$ ]] ||
       fail "required workflow returned an invalid run ID"
@@ -87,52 +62,7 @@ for ((attempt = 1; attempt <= max_attempts; attempt++)); do
     if [[ "$status" == "completed" ]]; then
       [[ "$conclusion" == "success" ]] ||
         fail "required workflow ${workflow} (${event_type}) completed as ${conclusion}"
-      boundary_state="$(
-        gh run view "$run_id" \
-          --repo "$repository" \
-          --json jobs \
-          --jq '
-            .jobs |
-            map(select(.name == "boundaries")) |
-            if length == 1 then
-              [
-                .[0].status,
-                (if ((.[0].conclusion // "") == "") then
-                  "pending"
-                else
-                  .[0].conclusion
-                end)
-              ] |
-              @tsv
-            else
-              ""
-            end
-          '
-      )"
-      [[ -n "$boundary_state" ]] ||
-        fail "required boundaries job is missing in CI run ${run_id}"
-      IFS=$'\t' read -r boundary_status boundary_conclusion \
-        <<<"$boundary_state"
-      [[ "$boundary_status" == "completed" &&
-         "$boundary_conclusion" == "success" ]] ||
-        fail "required boundaries job is ${boundary_status}/${boundary_conclusion} in CI run ${run_id}"
-      full_validation_state="$(
-        gh run view "$run_id" \
-          --repo "$repository" \
-          --json jobs \
-          --jq '
-            .jobs |
-            map(select(.name == "Full validation")) |
-            if length == 1 then [.[0].status, (.[0].conclusion // "pending")] | @tsv else "" end
-          '
-      )"
-      [[ -n "$full_validation_state" ]] ||
-        fail "required full-validation job is missing in CI run ${run_id}"
-      IFS=$'\t' read -r full_validation_status full_validation_conclusion <<<"$full_validation_state"
-      [[ "$full_validation_status" == "completed" &&
-         "$full_validation_conclusion" == "success" ]] ||
-        fail "required full-validation job is ${full_validation_status}/${full_validation_conclusion} in CI run ${run_id}"
-      printf '%s\n' "$run_id"
+      require_successful_ci "$target_sha" "target commit $target_sha"
       exit 0
     fi
 
