@@ -505,10 +505,10 @@ deploy/release/build-release-payload.sh	A	keep	A	fixed-path	@absent	c1f8900ae0f6
 deploy/release/create-release-manifest.sh	A	keep	A	fixed-path	@absent	96ae611ed4f14ae47b848198d95e92eb7107cfdf	-	-	goreleaser-check+release-safety	新 v1 Manifest 强制写入并验证前端构建来源
 deploy/release/custom-release-preflight.sh	A	keep	A	fixed-path	@absent	f2f7c47ee3d35860c186f28dc96b201678e5d03a	-	-	goreleaser-check+release-safety	固定工具路径中的二改构建发布或控制面最小差异
 deploy/release/frontend-dist.sh	A	keep	A	fixed-path	@absent	d814ad91296c220fd280dba146c81974bfa26135	-	-	release-safety+frontend-artifact-fixtures	严格复用准确 CI 前端 Artifact，并使用跨平台确定性内容哈希绑定来源
-deploy/release/publish-release.sh	A	keep	A	fixed-path	@absent	28f07d0ab4dae01cf978327230612942698f2f27	-	-	goreleaser-check+release-safety	兼容历史 v1 Manifest 并强制新前端来源与 Payload Metadata 一致
+deploy/release/publish-release.sh	A	keep	A	fixed-path	@absent	ce50861455c938b5aaa300330aa46da3f33f4df1	-	-	goreleaser-check+release-safety	兼容历史 v1 Manifest 并强制新前端来源与 Payload Metadata 一致
 deploy/release/release-inputs-changed.sh	A	keep	A	fixed-path	@absent	0376e3f7c689114a8e3d792e93c72ed56cf106a1	-	-	release-safety+classification-fixtures	按同 Vendor 最新正式 Custom Tag 精确分类自动发布输入并验证祖先关系
 deploy/release/release-notes.sh	A	keep	A	fixed-path	@absent	a2e8b6be71ac5328deea3b1b3cec3ef4f717e5f0	-	-	goreleaser-check+release-safety	固定工具路径中的二改构建发布或控制面最小差异
-deploy/release/release-state-policy.sh	A	keep	A	fixed-path	@absent	9924057c455d26a3a8f7408343d8a5336b1497e8	-	-	goreleaser-check+release-safety	固定工具路径中的二改构建发布或控制面最小差异
+deploy/release/release-state-policy.sh	A	keep	A	fixed-path	@absent	a4c9d3b23ad8979da7015cfcc1de294f83a6b815	-	-	goreleaser-check+release-safety	固定工具路径中的二改构建发布或控制面最小差异
 deploy/release/wait-for-required-ci.sh	A	keep	A	fixed-path	@absent	b3bc57953cdd21be8160aa79442b8eb6b6bdb293	-	-	goreleaser-check+release-safety	固定工具路径中的二改构建发布或控制面最小差异
 deploy/tests/backend-integration-test.sh	A	keep	A	custom-test	@absent	a79513f890f088db473af2072d4f7abcdb9a8af4	-	-	backend-integration-contract+test-executed-in-CI	只运行并校验全部已登记 Integration 标签包，包括订阅仓储真实 PostgreSQL 原子资格重置用例
 deploy/tests/ci-impact-test.sh	A	keep	A	custom-test	@absent	c98f1199400bfc912ecae6d831ae0c983fd7cace	-	-	targeted-CI+candidate-tree-test	保留官方升级测试与二改回归夹具
@@ -516,7 +516,7 @@ deploy/tests/ci-impact.sh	A	keep	A	custom-test	@absent	fee59e2cb2a0223e4ec377911
 deploy/tests/custom-actions-supply-chain-test.sh	A	keep	A	custom-test	@absent	4e7acb41c269664260f17eaba03405cf4ccb3f79	-	-	test-executed-in-CI+actionlint	验证并行 CI、订阅仓储 Integration 登记、准确 SHA Artifact 与 Blob 过滤契约
 deploy/tests/custom-candidate-tree.sh	A	keep	A	custom-test	@absent	98e8b540b35ad7233c21340ce3dd1969db55ed51	-	-	test-executed-in-CI	验证二改行为和发布边界
 deploy/tests/custom-database-boundary-test.sh	A	keep	A	custom-test	@absent	6bfb62a36732b4a5e30d6b599f4997e55b02bdd2	-	-	database-boundary-unit+candidate-tree-test	验证二改行为和发布边界
-deploy/tests/custom-release-safety-test.sh	A	keep	A	custom-test	@absent	361e16b491ff71d305c566795628c7c796694739	-	-	goreleaser-check+release-safety+runtime-resource-test	验证发布输入分类、同 SHA 门禁复用、前端来源、Manifest 兼容、缓存与耗时契约
+deploy/tests/custom-release-safety-test.sh	A	keep	A	custom-test	@absent	89021b401a67804f613e6083c164123dd63eb485	-	-	goreleaser-check+release-safety+runtime-resource-test	验证发布输入分类、同 SHA 门禁复用、前端来源、Manifest 兼容、缓存与耗时契约
 deploy/tests/custom-upstream-delta-test.sh	A	keep	A	custom-test	@absent	e40d0042c78546ca42052d4f121e5e4d9253f4ca	-	-	candidate-tree+shadow-map+thin-bridge-contract	双版本允许 v0.2.1 与 v0.2.4 重命名前后的薄桥路径
 deploy/tests/docker-compose-simple-mode-env-test.sh	M	keep	M	custom-test	28f4eec14a17c2ed989528b089b7a1363a88aeae	320fbbd4e447e09cc248696760c1d6cc618a75a6	-	-	candidate-tree+targeted-CI	保留 main CI 控制面传递 SUB2API_IMAGE 的 Compose 回归测试
 deploy/tests/docker-entrypoint-runtime-test.sh	A	keep	A	custom-test	@absent	8be8765a1b6fe7a3172bfaf775c6677159d3dd90	-	-	bash-syntax+runtime-selection-tests	验证二改行为和发布边界
@@ -538,7 +538,7 @@ docs/CUSTOM_DEVELOPMENT_CN.md	A	keep	A	custom-docs-ops	@absent	e1855839f7a1d5117
 docs/custom/FEATURES_CN.md	A	keep	A	custom-docs-ops	@absent	1a91cc2203fe94c9afe318fd1ac48cb9ebf8c9e3	-	-	docs-review+database-boundary-review	记录支付渠道不可用时订单本地取消/过期降级及迟到支付恢复策略
 docs/custom/MAINTENANCE_CN.md	A	keep	A	custom-docs-ops	@absent	a0f728877394b8584cc5a2f383e43f9b60d9bd21	-	-	documentation-consistency-review	同步 112 个薄桥边界、发布门禁与运维约束
 docs/custom/OPERATIONS_CN.md	A	keep	A	custom-docs-ops	@absent	762ea34280de20a2f951bbf8aea260f2ccdfab55	-	-	documentation-consistency-review+database-boundary-review	补充 v0.2.4 模型列重命名与鉴权 Trigger 修复的备份及副本验证要求
-docs/custom/REPOSITORY_RELEASE_CN.md	A	keep	A	custom-docs-ops	@absent	88b9a8afcaf25bcab6c506c1d01b713084f38806	-	-	documentation-consistency-review	记录生产发布信任链及 Vendor Tag 误触发官方 Release 的事件收敛与失败关闭规则
+docs/custom/REPOSITORY_RELEASE_CN.md	A	keep	A	custom-docs-ops	@absent	550d2a74747fd5e8078ea842ffd85c2f8c22f1f5	-	-	documentation-consistency-review	记录生产发布信任链及 Vendor Tag 误触发官方 Release 的事件收敛与失败关闭规则
 docs/custom/SECURITY_CN.md	A	keep	A	custom-docs-ops	@absent	49b4f1997d733d9ce78831c71acdf37c68530bc9	-	-	documentation-consistency-review	明确发布权限、资产信任边界及 Vendor Tag 误触发官方 Release 时的取消与失败关闭策略
 docs/custom/TESTING_CN.md	A	keep	A	custom-docs-ops	@absent	83eddc8363668aa690a4edcd59533bed00dd7c99	-	-	docs-review+database-boundary-review	记录支付订单上游不可用本地降级、库存释放、审计和已支付保护回归
 docs/custom/UPGRADE_PERFORMANCE_CN.md	A	keep	A	custom-docs-ops	@absent	8d40bbd06059bdf25872eaf3c371b96557052e01	-	-	documentation-consistency-review+candidate-tree-test	说明升级自动化、性能样本、保守启用条件和恢复流程

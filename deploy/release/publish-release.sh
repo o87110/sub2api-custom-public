@@ -189,30 +189,8 @@ validate_manifest() {
 validate_artifact_producer() {
   local artifact_json="$1"
   local manifest="$2"
-  local artifact_id artifact_name run_id expected_name run_json
-  artifact_id="$(jq -er '.id' <<<"$artifact_json")"
-  artifact_name="$(jq -er '.name' <<<"$artifact_json")"
-  run_id="$(jq -er '.workflow_run.id' <<<"$artifact_json")"
-  [[ "$(jq -r '.expired' <<<"$artifact_json")" == "false" ]] ||
-    fail "workflow artifact $artifact_id is expired"
-  expected_name="release-manifest-${tag}-$(jq -r '.producer.run_id' "$manifest")-$(jq -r '.producer.run_attempt' "$manifest")"
-  [[ "$artifact_name" == "$expected_name" ]] ||
-    fail "manifest workflow artifact has a non-deterministic name"
-  [[ "$run_id" == "$(jq -r '.producer.run_id' "$manifest")" ]] ||
-    fail "manifest artifact producer run ID mismatch"
-  run_json="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}")"
-  [[ "$(jq -r '.run_attempt' <<<"$run_json")" == "$(jq -r '.producer.run_attempt' "$manifest")" ]] ||
-    fail "manifest artifact producer run attempt mismatch"
-  [[ "$(jq -r '.head_sha' <<<"$run_json")" == "$(jq -r '.producer.workflow_commit' "$manifest")" ]] ||
-    fail "manifest artifact producer workflow commit mismatch"
-  [[ "$(jq -r '.event' <<<"$run_json")" == "$(jq -r '.producer.event' "$manifest")" ]] ||
-    fail "manifest artifact producer event mismatch"
-  if [[ "$(jq -r '.producer.event' "$manifest")" == "workflow_dispatch" ]]; then
-    [[ "$(jq -r '.head_branch' <<<"$run_json")" == "main" ]] ||
-      fail "manifest artifact workflow dispatch came from an untrusted branch"
-  fi
-  [[ "$(jq -r '.path' <<<"$run_json")" == ".github/workflows/release.yml" ]] ||
-    fail "manifest artifact came from a different workflow"
+  validate_release_producer "$manifest" "$artifact_json" manifest ||
+    fail "unverified manifest artifact producer"
 }
 
 download_current_manifest_artifact() {
@@ -301,32 +279,12 @@ recover_manifest_artifact() {
 download_payload_from_manifest() {
   local manifest="$1"
   local destination="$2"
-  local artifact_id artifact_json artifact_digest archive run_id run_json
+  local artifact_id artifact_json artifact_digest archive
   artifact_id="$(jq -er '.payload_artifact.id' "$manifest")"
-  artifact_json="$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${artifact_id}")"
-  [[ "$(jq -r '.expired' <<<"$artifact_json")" == "false" ]] ||
-    fail "payload workflow artifact is expired"
-  [[ "$(jq -r '.name' <<<"$artifact_json")" == "$(jq -r '.payload_artifact.name' "$manifest")" ]] ||
-    fail "payload artifact name mismatch"
-  artifact_digest="$(jq -r '.digest // ""' <<<"$artifact_json")"
-  [[ "$artifact_digest" == "$(jq -r '.payload_artifact.digest' "$manifest")" ]] ||
-    fail "payload artifact digest metadata mismatch"
-  run_id="$(jq -er '.workflow_run.id' <<<"$artifact_json")"
-  [[ "$run_id" == "$(jq -r '.producer.run_id' "$manifest")" ]] ||
-    fail "payload producer run mismatch"
-  run_json="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}")"
-  [[ "$(jq -r '.run_attempt' <<<"$run_json")" == "$(jq -r '.producer.run_attempt' "$manifest")" ]] ||
-    fail "payload producer attempt mismatch"
-  [[ "$(jq -r '.head_sha' <<<"$run_json")" == "$(jq -r '.producer.workflow_commit' "$manifest")" ]] ||
-    fail "payload producer workflow commit mismatch"
-  [[ "$(jq -r '.event' <<<"$run_json")" == "$(jq -r '.producer.event' "$manifest")" ]] ||
-    fail "payload producer event mismatch"
-  if [[ "$(jq -r '.producer.event' "$manifest")" == "workflow_dispatch" ]]; then
-    [[ "$(jq -r '.head_branch' <<<"$run_json")" == "main" ]] ||
-      fail "payload workflow dispatch came from an untrusted branch"
-  fi
-  [[ "$(jq -r '.path' <<<"$run_json")" == ".github/workflows/release.yml" ]] ||
-    fail "payload came from a different workflow"
+  artifact_json="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact_id")"
+  validate_release_producer "$manifest" "$artifact_json" payload ||
+    fail "unverified payload artifact producer"
+  artifact_digest="$(jq -er '.payload_artifact.digest' "$manifest")"
 
   archive="$tmp_dir/payload-artifact.zip"
   gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${artifact_id}/zip" > "$archive"

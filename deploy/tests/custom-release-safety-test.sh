@@ -230,7 +230,8 @@ grep -Fq '(has("build_inputs") | not) or' "$publisher"
 grep -Fq 'producer.run_attempt' "$publisher"
 grep -Fq 'producer.workflow_commit' "$publisher"
 grep -Fq 'producer.workflow_ref == "refs/heads/main"' "$publisher"
-grep -Fq 'workflow dispatch came from an untrusted branch' "$publisher"
+grep -Fq 'validate_release_producer "$manifest" "$artifact_json" manifest' "$publisher"
+grep -Fq 'validate_release_producer "$manifest" "$artifact_json" payload' "$publisher"
 grep -Fq 'source "$policy_script"' "$publisher"
 grep -Fq 'actions/artifacts/${artifact_id}/zip' "$publisher"
 grep -Fq 'all(.[]; (.artifacts | type) == "array")' "$publisher"
@@ -453,6 +454,53 @@ if release_manifest_action published false false >/dev/null 2>&1; then
 fi
 
 if command -v jq >/dev/null 2>&1; then
+  (
+    GITHUB_REPOSITORY=o87110/sub2api-custom-public
+    producer_manifest="$(mktemp)"
+    trap 'rm -f "$producer_manifest"' EXIT
+    cat > "$producer_manifest" <<'EOF'
+{"repository":"o87110/sub2api-custom-public","tag":"v1.2.3-custom.1",
+ "producer":{"workflow":".github/workflows/release.yml","run_id":91,"run_attempt":1,
+ "event":"workflow_dispatch","workflow_commit":"abc"},
+ "payload_artifact":{"id":7,"name":"release-payload-v1.2.3-custom.1-91-1","digest":"sha256:test"}}
+EOF
+    producer_run='{"id":91,"run_attempt":1,"event":"workflow_dispatch","head_branch":"main",
+      "path":".github/workflows/release.yml","head_sha":"abc","conclusion":"failure",
+      "repository":{"full_name":"o87110/sub2api-custom-public","id":22},
+      "head_repository":{"full_name":"o87110/sub2api-custom-public","id":22}}'
+    producer_jobs='{"total_count":1,"jobs":[{"name":"build","run_id":91,"run_attempt":1,
+      "head_sha":"abc","status":"completed","conclusion":"success"}]}'
+    producer_artifact='{"id":7,"name":"release-payload-v1.2.3-custom.1-91-1","digest":"sha256:test",
+      "expired":false,"workflow_run":{"id":91,"repository_id":22,"head_repository_id":22,
+      "head_sha":"abc","head_branch":"main"}}'
+    gh() {
+      case "$2" in
+        "repos/$GITHUB_REPOSITORY/actions/runs/91/attempts/1") echo "$producer_run" ;;
+        "repos/$GITHUB_REPOSITORY/actions/runs/91/attempts/1/jobs?per_page=100") echo "$producer_jobs" ;;
+        *) return 1 ;;
+      esac
+    }
+    validate_release_producer "$producer_manifest" "$producer_artifact" payload
+    validate_release_producer "$producer_manifest" "$(jq '.name="release-manifest-v1.2.3-custom.1-91-1"' <<<"$producer_artifact")" manifest
+    for change in '.run_attempt=2' '.head_branch="other"' '.event="pull_request"' '.head_sha="other"' \
+      '.path="other"' '.head_repository.id=23' '.repository.full_name="other"'; do
+      if (producer_run="$(jq "$change" <<<"$producer_run")"; validate_release_producer "$producer_manifest" "$producer_artifact" payload); then
+        fail "accepted mismatched producer $change"
+      fi
+    done
+    for change in '.jobs[0].conclusion="failure"' '.jobs[0].run_attempt=2' '.total_count=2' \
+      '.jobs=[] | .total_count=0' '.jobs += .jobs | .total_count=2'; do
+      if (producer_jobs="$(jq "$change" <<<"$producer_jobs")"; validate_release_producer "$producer_manifest" "$producer_artifact" payload); then
+        fail "accepted invalid build $change"
+      fi
+    done
+    for change in '.expired=true' '.id=8' '.name="other"' '.digest="other"' '.workflow_run.id=92'; do
+      if validate_release_producer "$producer_manifest" "$(jq "$change" <<<"$producer_artifact")" payload; then
+        fail "accepted mismatched artifact $change"
+      fi
+    done
+  )
+
   ordered_draft='{"assets":[
     {"name":"release-manifest.json","created_at":"2026-07-24T01:00:00Z"},
     {"name":"checksums.txt","created_at":"2026-07-24T01:00:01Z"}
