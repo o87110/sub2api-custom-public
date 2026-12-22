@@ -65,7 +65,16 @@ matches_fast() {
   return 1
 }
 
-mapfile -t changed_files < <(git -C "$repo_root" diff --name-only --no-renames "$base" "$head")
+# A renamed or deleted Apple input must still trigger the native test.
+apple_changed=false
+git -C "$repo_root" diff --quiet --no-renames "$base" "$head" -- \
+  deploy/apple-container.sh deploy/tests/apple-container-test.sh deploy/tests/fixtures/bin deploy/.env.example || {
+  [[ $? -eq 1 ]] || fail "cannot compare Apple deployment inputs"
+  apple_changed=true
+}
+
+paths="$(git -C "$repo_root" diff --name-only --no-renames "$base" "$head")" || fail "cannot classify changed paths"
+mapfile -t changed_files < <(printf '%s' "$paths")
 [[ "${#changed_files[@]}" -gt 0 ]] || changed_files=("<empty>")
 
 mode="fast"
@@ -124,6 +133,7 @@ printf 'mode=%s\n' "$mode"
 printf 'frontend_changed=%s\n' "$frontend_changed"
 printf 'backend_changed=%s\n' "$backend_changed"
 printf 'shell_changed=%s\n' "$shell_changed"
+printf 'apple_changed=%s\n' "$apple_changed"
 printf 'release_inputs_changed=%s\n' "$release_inputs_changed"
 printf 'changed_count=%s\n' "${#changed_files[@]}"
 if [[ "${#backend_packages[@]}" -gt 0 ]]; then

@@ -141,6 +141,17 @@ grep -Fq 'full-backend-unit, full-backend-integration, full-backend-build, full-
 grep -Fq 'if: ${{ always() && needs.verify-target.outputs.is_full_validation == '\''true'\'' }}' "$backend_ci" ||
   fail "full validation does not run after a failed or skipped backend path"
 
+apple_job="$(job_block "$backend_ci" apple)"
+shell_job="$(job_block "$backend_ci" shell)"
+grep -Fqx '    runs-on: macos-15-intel' <<<"$apple_job" || fail "missing native Apple runner"
+grep -Fq "needs.impact.outputs.apple_changed == 'true'" <<<"$apple_job" || fail "Apple path filter missing"
+grep -Fq 'apple-container-test.sh' <<<"$apple_job" || fail "missing Apple tests"
+grep -Fqx '    runs-on: ubuntu-latest' <<<"$(job_block "$backend_ci" shell-linux)" || fail "missing Linux shell tests"
+grep -Fq 'needs.apple.result' <<<"$shell_job" || fail "missing Apple result"
+grep -Fq 'needs.shell-linux.result' <<<"$shell_job" || fail "missing Linux result"
+grep -Fq 'REQUIRED: ${{ needs.impact.outputs.apple_changed }}' <<<"$shell_job" || fail "Apple decision mismatch"
+grep -Fq 'true/success|false/skipped)' <<<"$shell_job" || fail "missing strict Apple aggregation"
+
 for job in boundaries shell; do
   block="$(job_block "$backend_ci" "$job")"
   grep -Fq 'verify-target' <<<"$block" ||

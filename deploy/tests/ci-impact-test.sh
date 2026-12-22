@@ -35,6 +35,7 @@ assert_case() {
       --config "$tmp_root/.github/ci-impact.yml" \
       --repo-root "$tmp_root"
   )"
+  grep -Fqx "apple_changed=${7:-false}" <<<"$output" || { echo "$name: unexpected Apple decision" >&2; exit 1; }
   mode="$(sed -n 's/^mode=//p' <<<"$output")"
   frontend="$(sed -n 's/^frontend_changed=//p' <<<"$output")"
   backend="$(sed -n 's/^backend_changed=//p' <<<"$output")"
@@ -70,5 +71,21 @@ assert_case high-risk backend/internal/service/example.go full false true './int
 assert_case migration backend/migrations/999_test.sql full false true ''
 assert_mixed
 assert_case unknown scripts/new-tool.sh full false false ''
+
+assert_case docker deploy/docker-compose.yml full false false ''
+assert_case apple-script deploy/apple-container.sh full false false '' true
+assert_case apple-test deploy/tests/apple-container-test.sh full false false '' true
+assert_case apple-fixture deploy/tests/fixtures/bin/container full false false '' true
+assert_case apple-env deploy/.env.example full false false '' true
+
+git -C "$tmp_root" mv deploy/tests/fixtures/bin/container deploy/moved
+git -C "$tmp_root" commit -qm rename
+renamed="$(git -C "$tmp_root" rev-parse HEAD)"
+"$classifier" classify --base "$base_sha" --head "$renamed" --repo-root "$tmp_root" | grep -Fx 'apple_changed=true'
+"$classifier" classify --base "$renamed" --head "$initial_base_sha" --repo-root "$tmp_root" | grep -Fx 'apple_changed=true'
+if "$classifier" classify --base 0000000000000000000000000000000000000000 --head "$renamed" --repo-root "$tmp_root" 2>/dev/null; then
+  echo "unknown comparison base accepted" >&2
+  exit 1
+fi
 
 echo "CI impact classification tests passed"

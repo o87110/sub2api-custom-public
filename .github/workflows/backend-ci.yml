@@ -95,6 +95,7 @@ jobs:
       frontend_changed: ${{ steps.classify.outputs.frontend_changed }}
       backend_changed: ${{ steps.classify.outputs.backend_changed }}
       shell_changed: ${{ steps.classify.outputs.shell_changed }}
+      apple_changed: ${{ steps.classify.outputs.apple_changed }}
       release_inputs_changed: ${{ steps.classify.outputs.release_inputs_changed }}
       backend_packages: ${{ steps.classify.outputs.backend_packages }}
     steps:
@@ -108,8 +109,15 @@ jobs:
         env:
           BASE_SHA: ${{ needs.verify-target.outputs.base_sha }}
           HEAD_SHA: ${{ needs.verify-target.outputs.head_sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
+          case "$GITHUB_EVENT_NAME" in
+            pull_request) ;;
+            push) BASE_SHA="$PUSH_BEFORE" ;;
+            workflow_dispatch) BASE_SHA="$(git rev-parse --verify "$HEAD_SHA^1")" ;;
+            *) exit 1 ;;
+          esac
           /bin/bash deploy/tests/ci-impact.sh classify \
             --base "$BASE_SHA" \
             --head "$HEAD_SHA" >> "$GITHUB_OUTPUT"
@@ -178,9 +186,9 @@ jobs:
           python -m unittest discover -s tools -p 'test_validate_pnpm_audit.py' -v
           python -m unittest discover -s tools -p 'test_validate_custom_thin_bridges.py' -v
 
-  shell:
+  shell-linux:
     needs: [verify-target, impact]
-    runs-on: ${{ (needs.verify-target.outputs.is_full_validation == 'true' || (needs.verify-target.outputs.is_official_upgrade != 'true' && needs.impact.outputs.mode == 'full')) && 'macos-15' || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -190,7 +198,8 @@ jobs:
       - name: Check shell syntax
         run: |
           set -euo pipefail
-          /bin/bash -n deploy/apple-container.sh deploy/rehearsal/preflight.sh
+          /bin/bash -n deploy/apple-container.sh
+          /bin/bash -n deploy/rehearsal/preflight.sh
           /bin/sh -n deploy/docker-entrypoint.sh
       - name: Check deployment safety
         if: >-
@@ -202,13 +211,44 @@ jobs:
             )
           }}
         run: |
-          /bin/bash deploy/tests/apple-container-test.sh
           /bin/bash deploy/tests/custom-release-safety-test.sh
           /bin/bash deploy/tests/rehearsal-compose-safety-test.sh
           /bin/bash deploy/tests/upstream-sync-safety-test.sh
           /bin/sh deploy/tests/docker-compose-security-test.sh
           /bin/sh deploy/tests/docker-runtime-resources-test.sh
           /bin/sh deploy/test-caddyfile-cache.sh
+
+  apple:
+    needs: [verify-target, impact]
+    if: ${{ needs.impact.outputs.apple_changed == 'true' }}
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.verify-target.outputs.checkout_sha }}
+      - name: Native Apple container checks
+        run: /bin/bash deploy/tests/apple-container-test.sh
+
+  shell:
+    if: ${{ always() }}
+    needs: [verify-target, impact, shell-linux, apple]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all applicable deployment checks
+        env:
+          TARGET: ${{ needs.verify-target.result }}
+          IMPACT: ${{ needs.impact.result }}
+          LINUX: ${{ needs.shell-linux.result }}
+          APPLE: ${{ needs.apple.result }}
+          REQUIRED: ${{ needs.impact.outputs.apple_changed }}
+        run: |
+          set -euo pipefail
+          [[ "$TARGET" == success && "$IMPACT" == success && "$LINUX" == success ]]
+          case "$REQUIRED/$APPLE" in
+            true/success|false/skipped) ;;
+            *) exit 1 ;;
+          esac
 
   pr-backend:
     needs: [verify-target, impact]
