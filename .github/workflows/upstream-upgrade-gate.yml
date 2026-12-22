@@ -397,6 +397,8 @@ jobs:
       issues: read
       pull-requests: read
     outputs:
+      official_oid: ${{ steps.inspect.outputs.official_oid }}
+      official_commit: ${{ steps.inspect.outputs.official_commit }}
       base_ref: ${{ steps.inspect.outputs.base_ref }}
       database_changed: ${{ steps.inspect.outputs.database_changed }}
       protected_overlap: ${{ steps.inspect.outputs.protected_overlap }}
@@ -416,6 +418,7 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ needs.context.outputs.head_sha }}
+          persist-credentials: false
           fetch-depth: 0
           filter: blob:none
 
@@ -424,7 +427,7 @@ jobs:
         with:
           go-version-file: backend/go.mod
           check-latest: false
-          cache-dependency-path: backend/go.sum
+          cache: false
 
       - name: Validate official ancestry and manual gates
         id: inspect
@@ -763,18 +766,21 @@ jobs:
             fi
           fi
 
-          git diff --check
+          git diff --check "$trusted_main_ref" "$HEAD_SHA"
           {
+            echo "official_oid=$(git rev-parse "$official_ref")"
+            echo "official_commit=$official_commit"
             echo "base_ref=$base_label"
             echo "database_changed=$database_changed"
             echo "database_fingerprint=$database_fingerprint"
             echo "protected_overlap=$protected_overlap"
             release_inputs_changed=false
-            if git diff --name-only "$TRUSTED_BASE_SHA" "$HEAD_SHA" -- \
+            git diff --name-only "$TRUSTED_BASE_SHA" "$HEAD_SHA" -- \
               'Dockerfile*' '.goreleaser*' 'deploy/release/**' \
               'backend/go.mod' 'backend/go.sum' \
               'frontend/package.json' 'frontend/pnpm-lock.yaml' \
-              'backend/cmd/server/VERSION' | grep -q .; then
+              'backend/cmd/server/VERSION' > /tmp/release-inputs.txt
+            if [[ -s /tmp/release-inputs.txt ]]; then
               release_inputs_changed=true
             fi
             echo "release_inputs_changed=$release_inputs_changed"
@@ -797,7 +803,7 @@ jobs:
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
-  backend:
+  backend-unit:
     needs:
       - context
       - gate
@@ -808,25 +814,84 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ needs.context.outputs.head_sha }}
+          persist-credentials: false
           fetch-depth: 0
           filter: blob:none
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version-file: backend/go.mod
-          cache-dependency-path: backend/go.sum
-      - name: Test persistent runtime version selection
-        run: /bin/bash deploy/tests/docker-entrypoint-runtime-test.sh
-      - name: Backend tests
+          cache: false
+      - name: Backend unit tests
+        run: make -C backend test-unit
+
+  backend-integration:
+    needs:
+      - context
+      - gate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.context.outputs.head_sha }}
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: backend/go.mod
+          cache: false
+      - name: Backend integration tests
         run: |
-          make -C backend test-unit
           SUB2API_TEST_POSTGRES_TIMEZONE=UTC \
             PGOPTIONS="-c timezone=UTC" \
             /bin/bash deploy/tests/backend-integration-test.sh
+
+  backend-build:
+    needs:
+      - context
+      - gate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.context.outputs.head_sha }}
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: backend/go.mod
+          cache: false
       - name: Verify generated Wire graph
         working-directory: backend
         run: |
           go generate ./cmd/server
           git diff --exit-code -- cmd/server/wire_gen.go
+      - name: Production backend build
+        run: make build-backend
+
+  backend-lint:
+    needs:
+      - context
+      - gate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.context.outputs.head_sha }}
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: backend/go.mod
+          cache: false
       - name: Install checksum-pinned golangci-lint
         env:
           CUSTOM_TOOL_INSTALL_ROOT: ${{ runner.temp }}/custom-tools
@@ -837,6 +902,27 @@ jobs:
           source ../.github/custom-upstream-baseline.env
           git merge-base --is-ancestor "$CUSTOM_UPSTREAM_BASE_COMMIT" HEAD
           golangci-lint run --timeout=30m --new-from-rev "$CUSTOM_UPSTREAM_BASE_COMMIT"
+
+  runtime:
+    needs:
+      - context
+      - gate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.context.outputs.head_sha }}
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: backend/go.mod
+          cache: false
+      - name: Test persistent runtime version selection
+        run: /bin/bash deploy/tests/docker-entrypoint-runtime-test.sh
 
   frontend:
     needs:
@@ -849,14 +935,14 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ needs.context.outputs.head_sha }}
+          persist-credentials: false
       - uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6
         with:
           version: 9.15.9
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '20.20.2'
-          cache: pnpm
-          cache-dependency-path: frontend/pnpm-lock.yaml
+          package-manager-cache: false
       - name: Frontend checks
         working-directory: frontend
         run: |
@@ -884,41 +970,22 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ needs.context.outputs.head_sha }}
+          persist-credentials: false
           fetch-depth: 0
           filter: blob:none
-      - name: Resolve Release preflight inputs
-        id: release-inputs
-        env:
-          BASE_SHA: ${{ needs.context.outputs.base_sha }}
-          HEAD_SHA: ${{ needs.context.outputs.head_sha }}
-        run: |
-          set -euo pipefail
-          changed="$(git diff --name-only "$BASE_SHA" "$HEAD_SHA" -- \
-            'Dockerfile*' '.goreleaser*' 'deploy/release/**' \
-            'backend/go.mod' 'backend/go.sum' \
-            'frontend/package.json' 'frontend/pnpm-lock.yaml' \
-            'backend/cmd/server/VERSION' | sed '/^$/d' | wc -l | tr -d ' ')"
-          echo "run=$([[ "$changed" -gt 0 ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-      - name: Release preflight decision
-        if: steps.release-inputs.outputs.run != 'true'
-        run: echo "Release inputs unchanged; skipping GoReleaser preflight."
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
-        if: steps.release-inputs.outputs.run == 'true'
         with:
           name: upgrade-frontend-dist-${{ github.run_id }}
           path: backend/internal/web/dist/
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
-        if: steps.release-inputs.outputs.run == 'true'
         with:
           go-version-file: backend/go.mod
-          cache-dependency-path: backend/go.sum
+          cache: false
       - name: Install checksum-pinned GoReleaser
-        if: steps.release-inputs.outputs.run == 'true'
         env:
           CUSTOM_TOOL_INSTALL_ROOT: ${{ runner.temp }}/custom-tools
         run: /bin/bash deploy/tests/install-custom-tools.sh goreleaser
       - name: Build complete Release assets without publishing
-        if: steps.release-inputs.outputs.run == 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
           TAG_MESSAGE: Release preflight
@@ -928,7 +995,6 @@ jobs:
           goreleaser check
           goreleaser release --snapshot --clean --skip=publish
       - name: Ensure preflight did not rewrite dependencies
-        if: steps.release-inputs.outputs.run == 'true'
         run: git diff --exit-code -- backend/go.mod backend/go.sum
 
   required_validation:
@@ -939,7 +1005,11 @@ jobs:
       - ordinary
       - approvals
       - gate
-      - backend
+      - backend-unit
+      - backend-integration
+      - backend-build
+      - backend-lint
+      - runtime
       - frontend
       - release-preflight
     runs-on: ubuntu-latest
@@ -954,7 +1024,11 @@ jobs:
           ORDINARY_RESULT: ${{ needs.ordinary.result }}
           APPROVALS_RESULT: ${{ needs.approvals.result }}
           GATE_RESULT: ${{ needs.gate.result }}
-          BACKEND_RESULT: ${{ needs.backend.result }}
+          BACKEND_UNIT_RESULT: ${{ needs.backend-unit.result }}
+          BACKEND_INTEGRATION_RESULT: ${{ needs.backend-integration.result }}
+          BACKEND_BUILD_RESULT: ${{ needs.backend-build.result }}
+          BACKEND_LINT_RESULT: ${{ needs.backend-lint.result }}
+          RUNTIME_RESULT: ${{ needs.runtime.result }}
           FRONTEND_RESULT: ${{ needs.frontend.result }}
           RELEASE_PREFLIGHT_RESULT: ${{ needs.release-preflight.result }}
           RELEASE_INPUTS_CHANGED: ${{ needs.gate.outputs.release_inputs_changed }}
@@ -983,7 +1057,11 @@ jobs:
           required_results=(
             "approvals=${APPROVALS_RESULT}"
             "gate=${GATE_RESULT}"
-            "backend=${BACKEND_RESULT}"
+            "backend-unit=${BACKEND_UNIT_RESULT}"
+            "backend-integration=${BACKEND_INTEGRATION_RESULT}"
+            "backend-build=${BACKEND_BUILD_RESULT}"
+            "backend-lint=${BACKEND_LINT_RESULT}"
+            "runtime=${RUNTIME_RESULT}"
             "frontend=${FRONTEND_RESULT}"
           )
           if [[ "$RELEASE_INPUTS_CHANGED" == "true" ]]; then
@@ -1124,6 +1202,9 @@ jobs:
             --body "$body"
 
   finalize:
+    concurrency:
+      group: upstream-finalization
+      cancel-in-progress: false
     if: >-
       ${{
         always() &&
@@ -1135,6 +1216,7 @@ jobs:
       }}
     needs:
       - context
+      - gate
       - publish_validation_status
       - required_validation
     runs-on: ubuntu-latest
@@ -1145,6 +1227,8 @@ jobs:
       pull-requests: write
     env:
       GH_TOKEN: ${{ secrets.UPGRADE_FINALIZER_TOKEN || github.token }}
+      CHECKED_OFFICIAL_OID: ${{ needs.gate.outputs.official_oid }}
+      CHECKED_OFFICIAL_COMMIT: ${{ needs.gate.outputs.official_commit }}
       HAS_FINALIZER_TOKEN: ${{ secrets.UPGRADE_FINALIZER_TOKEN != '' }}
       PR_NUMBER: ${{ needs.context.outputs.pr_number }}
       TRUSTED_BASE_SHA: ${{ needs.context.outputs.base_sha }}
@@ -1195,6 +1279,8 @@ jobs:
           vendor_ref="refs/origin-tags/${VENDOR_TAG}"
           git rev-parse --verify "${official_ref}^{commit}" >/dev/null
 
+          [[ "$(git rev-parse "$official_ref")" == "$CHECKED_OFFICIAL_OID" ]]
+          [[ "$(git rev-parse "${official_ref}^{commit}")" == "$CHECKED_OFFICIAL_COMMIT" ]]
           official_workflows_changed=false
           if ! git diff --quiet origin/upstream/main "${official_ref}^{commit}" -- .github/workflows; then
             official_workflows_changed=true
@@ -1256,6 +1342,11 @@ jobs:
               '+refs/tags/*:refs/origin-tags/*' \
               --force
           fi
+          merged_sha="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" \
+            --jq 'select(.merged and .base.ref == "main") | .merge_commit_sha')"
+          [[ "$merged_sha" =~ ^[0-9a-f]{40}$ && "$(git rev-parse origin/main)" == "$merged_sha" ]]
+          [[ "$(git show -s --format=%P "$merged_sha")" == "$TRUSTED_BASE_SHA $HEAD_SHA" ]]
+          [[ "$(git rev-parse "$merged_sha^{tree}")" == "$(git rev-parse "$HEAD_SHA^{tree}")" ]]
           if ! git merge-base --is-ancestor "${official_ref}^{commit}" origin/main; then
             echo "Merged main does not contain ${OFFICIAL_TAG}; refusing baseline publication." >&2
             exit 1
@@ -1384,7 +1475,15 @@ jobs:
             exit 1
           fi
 
-          merged_sha="$(git rev-parse origin/main)"
+          live_main="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
+          [[ "$live_main" == "$merged_sha" ]]
+          # Observation only. A seen run is never approval or a reason to skip dispatch.
+          for workflow in backend-ci.yml security-scan.yml publish-custom.yml; do
+            seen="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$workflow" \
+              --branch main --commit "$merged_sha" --limit 20 --json databaseId,event,status \
+              --jq 'map([.databaseId,.event,.status]) | @json')" || seen=unavailable
+            echo "Observation $workflow @ $merged_sha: $seen" >> "$GITHUB_STEP_SUMMARY"
+          done
           for workflow in backend-ci.yml security-scan.yml; do
             gh workflow run "$workflow" \
               --repo "$GITHUB_REPOSITORY" \

@@ -258,6 +258,7 @@ jobs:
       ${{
         needs.verify-target.outputs.is_pull_request == 'true' &&
         needs.verify-target.outputs.is_official_upgrade != 'true' &&
+        needs.impact.outputs.mode == 'fast' &&
         needs.impact.outputs.backend_changed == 'true'
       }}
     runs-on: ubuntu-latest
@@ -274,21 +275,13 @@ jobs:
       - name: Targeted backend test and compile
         working-directory: backend
         env:
-          MODE: ${{ needs.impact.outputs.mode }}
           PACKAGES: ${{ needs.impact.outputs.backend_packages }}
         run: |
           set -euo pipefail
-          if [[ "$MODE" == "full" || -z "$PACKAGES" ]]; then
-            make test-unit
-            SUB2API_TEST_POSTGRES_TIMEZONE=UTC \
-              PGOPTIONS="-c timezone=UTC" \
-              /bin/bash ../deploy/tests/backend-integration-test.sh
-            make build
-          else
-            read -r -a packages <<< "$PACKAGES"
-            go test "${packages[@]}"
-            go test ./cmd/server
-          fi
+          [[ -n "$PACKAGES" ]]
+          read -r -a packages <<< "$PACKAGES"
+          go test "${packages[@]}"
+          go test ./cmd/server
 
   pr-frontend:
     needs: [verify-target, impact]
@@ -350,6 +343,8 @@ jobs:
           FULL_FRONTEND_RESULT: ${{ needs.full-frontend.result }}
           FULL_LINT_RESULT: ${{ needs.full-lint.result }}
           IMPACT_MODE: ${{ needs.impact.outputs.mode }}
+          BACKEND_CHANGED: ${{ needs.impact.outputs.backend_changed }}
+          FRONTEND_CHANGED: ${{ needs.impact.outputs.frontend_changed }}
           UPGRADE: ${{ needs.verify-target.outputs.is_official_upgrade }}
         run: |
           set -euo pipefail
@@ -365,10 +360,16 @@ jobs:
             for result in "$FULL_UNIT_RESULT" "$FULL_INTEGRATION_RESULT" "$FULL_BUILD_RESULT" "$FULL_FRONTEND_RESULT" "$FULL_LINT_RESULT"; do
               [[ "$result" == "success" ]]
             done
+            [[ "$BACKEND_RESULT" == skipped && "$FRONTEND_RESULT" == skipped ]]
+          else
+            [[ "$IMPACT_MODE" == fast ]]
+            for check in "$BACKEND_CHANGED/$BACKEND_RESULT" "$FRONTEND_CHANGED/$FRONTEND_RESULT"; do
+              case "$check" in
+                true/success|false/skipped) ;;
+                *) exit 1 ;;
+              esac
+            done
           fi
-          for result in "$BACKEND_RESULT" "$FRONTEND_RESULT"; do
-            [[ "$result" == "success" || "$result" == "skipped" ]]
-          done
 
   full-backend-unit:
     needs: [verify-target, impact]
