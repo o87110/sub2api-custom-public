@@ -99,3 +99,16 @@ func exactException(item change, baselineCommit string) exception {
 		ChangeDigest:   item.digest(),
 	}
 }
+
+func TestParseBatchRejectsUnboundOrTruncatedData(t *testing.T) {
+	const good = "abc blob 10\npackage p\n\n"
+	for _, data := range []string{"", "xyz blob 10\npackage p\n\n", "abc missing\n",
+		"abc tree 10\npackage p\n\n", good[:len(good)-1], good + good} {
+		if parseBatch([]byte(data), []change{{Path: "p.go", BaseBlob: absentBlob, TargetBlob: "abc"}}) == nil {
+			t.Fatalf("accepted invalid batch %q", data)
+		}
+	}
+	if err := parseBatch([]byte(good+good), []change{{Path: "p.go", BaseBlob: "abc", TargetBlob: "abc"}}); err != nil {
+		t.Fatal(err)
+	}
+}

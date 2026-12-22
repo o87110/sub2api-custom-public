@@ -133,42 +133,36 @@ func main() {
 }
 
 func inspectChanges(root, baseObject, targetObject string) ([]change, error) {
-	output, err := git(root, "diff", "--name-status", "-z", "--no-renames", baseObject, targetObject)
+	// Raw diff already carries both complete object IDs. Avoid spawning two
+	// rev-parse processes per path on Windows and in partial clones.
+	output, err := git(root, "diff", "--raw", "--no-abbrev", "--no-renames", "-z", baseObject, targetObject, "--")
 	if err != nil {
 		return nil, err
 	}
 	fields := bytes.Split(output, []byte{0})
-	var changes []change
+	if len(fields)%2 != 1 || len(fields[len(fields)-1]) != 0 {
+		return nil, errors.New("malformed raw database diff")
+	}
+	var changes, sources []change
 	for index := 0; index+1 < len(fields); index += 2 {
-		status := string(fields[index])
+		meta := strings.Fields(string(fields[index]))
 		path := string(fields[index+1])
-		if status == "" && path == "" {
-			continue
+		if len(meta) != 5 || path == "" || strings.ContainsAny(path, "\r\n\t") {
+			return nil, errors.New("invalid database diff entry")
 		}
+		status := meta[4]
 		if status != "A" && status != "M" && status != "D" {
 			return nil, fmt.Errorf("unsupported Git status %q for %s", status, path)
 		}
 		if !isStructuralDatabasePath(path) && !strings.HasSuffix(path, ".go") {
 			continue
 		}
-
-		item := change{
-			Status:     status,
-			Path:       path,
-			BaseBlob:   absentBlob,
-			TargetBlob: absentBlob,
+		item := change{Status: status, Path: path, BaseBlob: meta[2], TargetBlob: meta[3]}
+		if status == "A" {
+			item.BaseBlob = absentBlob
 		}
-		if status != "A" {
-			item.BaseBlob, err = blobOID(root, baseObject, path)
-			if err != nil {
-				return nil, err
-			}
-		}
-		if status != "D" {
-			item.TargetBlob, err = blobOID(root, targetObject, path)
-			if err != nil {
-				return nil, err
-			}
+		if status == "D" {
+			item.TargetBlob = absentBlob
 		}
 
 		if isStructuralDatabasePath(path) {
@@ -183,31 +177,22 @@ func inspectChanges(root, baseObject, targetObject string) ([]change, error) {
 		if strings.HasSuffix(strings.ToLower(path), "_test.go") {
 			continue
 		}
-		if status != "A" {
-			source, readErr := git(root, "cat-file", "blob", baseObject+":"+path)
-			if readErr != nil {
-				return nil, readErr
-			}
-			item.BaseSemantics, err = databaseboundary.AnalyzeGo(path, source)
-			if err != nil {
-				return nil, err
+		sources = append(sources, item)
+	}
+	// Keep intermediate Git output bounded to a small group of source files.
+	for len(sources) > 0 {
+		n := min(len(sources), 16)
+		batch := sources[:n]
+		sources = sources[n:]
+		if err := analyzeBatch(root, batch); err != nil {
+			return nil, err
+		}
+		for _, item := range batch {
+			if !equalSemantics(item.BaseSemantics, item.TargetSemantics) {
+				item.Kind = "go-sql"
+				changes = append(changes, item)
 			}
 		}
-		if status != "D" {
-			source, readErr := git(root, "cat-file", "blob", targetObject+":"+path)
-			if readErr != nil {
-				return nil, readErr
-			}
-			item.TargetSemantics, err = databaseboundary.AnalyzeGo(path, source)
-			if err != nil {
-				return nil, err
-			}
-		}
-		if equalSemantics(item.BaseSemantics, item.TargetSemantics) {
-			continue
-		}
-		item.Kind = "go-sql"
-		changes = append(changes, item)
 	}
 	sort.Slice(changes, func(left, right int) bool {
 		return changes[left].Path < changes[right].Path
@@ -315,12 +300,59 @@ func isStructuralDatabasePath(path string) bool {
 	return false
 }
 
-func blobOID(root, object, path string) (string, error) {
-	output, err := git(root, "rev-parse", object+":"+path)
-	if err != nil {
-		return "", err
+func analyzeBatch(root string, batch []change) error {
+	var input strings.Builder
+	for _, item := range batch {
+		for _, oid := range []string{item.BaseBlob, item.TargetBlob} {
+			if oid != absentBlob {
+				input.WriteString(oid + "\n")
+			}
+		}
 	}
-	return strings.TrimSpace(string(output)), nil
+	cmd := exec.Command("git", "-C", root, "cat-file", "--batch")
+	cmd.Stdin = strings.NewReader(input.String())
+	output, err := cmd.Output()
+	if err != nil {
+		return fmt.Errorf("read database Git objects: %w", err)
+	}
+	return parseBatch(output, batch)
+}
+
+func parseBatch(output []byte, batch []change) error {
+	buffer := bytes.NewBuffer(output)
+	for i := range batch {
+		item := &batch[i]
+		for _, side := range []struct {
+			oid       string
+			semantics *databaseboundary.Semantics
+		}{{item.BaseBlob, &item.BaseSemantics}, {item.TargetBlob, &item.TargetSemantics}} {
+			if side.oid == absentBlob {
+				continue
+			}
+			header, err := buffer.ReadString('\n')
+			var oid, kind string
+			var size int
+			if err != nil {
+				return fmt.Errorf("missing Git blob for %s: %w", item.Path, err)
+			}
+			if _, err := fmt.Sscanf(header, "%s %s %d", &oid, &kind, &size); err != nil ||
+				oid != side.oid || kind != "blob" || size < 0 || size >= buffer.Len() {
+				return fmt.Errorf("invalid Git blob for %s", item.Path)
+			}
+			source := buffer.Next(size)
+			if sep, err := buffer.ReadByte(); err != nil || sep != '\n' {
+				return fmt.Errorf("truncated Git blob for %s", item.Path)
+			}
+			*side.semantics, err = databaseboundary.AnalyzeGo(item.Path, source)
+			if err != nil {
+				return err
+			}
+		}
+	}
+	if buffer.Len() != 0 {
+		return errors.New("unexpected trailing Git batch data")
+	}
+	return nil
 }
 
 func git(root string, arguments ...string) ([]byte, error) {

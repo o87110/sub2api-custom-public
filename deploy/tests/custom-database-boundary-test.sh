@@ -124,7 +124,14 @@ case "$mode" in
     {
       sed 's/^/official\t/' "$tmp_dir/official.tsv"
       sed 's/^/custom\t/' "$tmp_dir/custom.tsv"
-    } | sort > "$tmp_dir/combined.tsv"
+    } | LC_ALL=C sort > "$tmp_dir/combined.tsv"
+    # A mechanical rebind also requires a human decision, even with no SQL delta.
+    git -C "$repo_root" diff --no-renames --name-only "$custom_tree" "$candidate_tree" -- \
+      .github/custom-database-exceptions.tsv > "$tmp_dir/rebind.txt"
+    if [[ -s "$tmp_dir/rebind.txt" ]]; then
+      rebind_blob="$(git -C "$repo_root" rev-parse --verify "$candidate_tree:.github/custom-database-exceptions.tsv")"
+      printf 'exceptions\t%s\n' "$rebind_blob" >> "$tmp_dir/combined.tsv"
+    fi
     fingerprint="$(sha256sum "$tmp_dir/combined.tsv" | awk '{print $1}')"
     changed=false
     if [[ -s "$tmp_dir/combined.tsv" ]]; then

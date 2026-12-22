@@ -492,6 +492,22 @@ jobs:
             sort -u > /tmp/protected-review-files.txt
           mv /tmp/protected-review-files.txt /tmp/protected-overlap.txt
 
+          # Build only trusted main code. Always examine B -> U, including merge conflicts.
+          database_dir="$(mktemp -d)"
+          database_state=pending_candidate
+          database_fingerprint=""
+          [[ "$(git rev-parse HEAD)" == "$(git rev-parse origin/main)" ]]
+          if ! (cd backend && go build -o "$database_dir/boundary" ./cmd/custom-database-boundary) ||
+             ! "$database_dir/boundary" --repo "$PWD" --mode report \
+                --base "$(git rev-parse "${base_ref}^{tree}")" \
+                --target "$(git rev-parse "${official_ref}^{tree}")" \
+                --manifest "$database_dir/official.tsv"; then
+            echo "Database gate: analysis_failed (official). Automatic publication blocked." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          if [[ -s "$database_dir/official.tsv" ]]; then
+            database_state=review_required
+          fi
           git switch -c "$branch" origin/main
           state=ready
           reason=""
@@ -509,24 +525,20 @@ jobs:
               --worktree \
               -- .github/workflows
             candidate_tree="$(git write-tree)"
-            database_report="$(
-              /bin/bash deploy/tests/custom-database-boundary-test.sh \
-                --mode upgrade \
-                --base-tree "$(git rev-parse "${base_ref}^{tree}")" \
-                --official-tree "$(git rev-parse "${official_ref}^{tree}")" \
-                --custom-tree "$(git rev-parse "origin/main^{tree}")" \
-                --candidate-tree "$candidate_tree" \
-                --official-tag "$official_tag" \
-                --head-sha "$(git rev-parse HEAD)" \
-                --report-only
-            )"
-            database_changed="$(
-              sed -n 's/^database_changed=//p' <<<"$database_report"
-            )"
-            database_fingerprint="$(
-              sed -n 's/^database_fingerprint=//p' <<<"$database_report"
-            )"
-            if [[ "$database_changed" == "true" ]]; then
+            if ! "$database_dir/boundary" --repo "$PWD" --mode report \
+                --base "$(git rev-parse "origin/main^{tree}")" --target "$candidate_tree" \
+                --manifest "$database_dir/custom.tsv"; then
+              echo "Database gate: analysis_failed (candidate). Automatic publication blocked." >> "$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
+            {
+              sed 's/^/official\t/' "$database_dir/official.tsv"
+              sed 's/^/custom\t/' "$database_dir/custom.tsv"
+            } | LC_ALL=C sort > "$database_dir/combined.tsv"
+            database_fingerprint="$(sha256sum "$database_dir/combined.tsv" | awk '{print $1}')"
+            database_state=unchanged
+            if [[ -s "$database_dir/combined.tsv" ]]; then
+              database_state=review_required
               state=database_review
               reason="Official Release changes database structure or embedded SQL semantics (fingerprint ${database_fingerprint})."
             elif [[ -s /tmp/protected-overlap.txt ]]; then
@@ -569,12 +581,18 @@ jobs:
             fi
             echo
             echo "## Database gate"
-            if [[ -s /tmp/database-files.txt ]]; then
-              sed 's/^/- `/' /tmp/database-files.txt | sed 's/$/`/'
-              echo
+            echo "- Database status: $database_state"
+            if [[ "$state" == conflict ]]; then
+              echo "- Candidate: pending_candidate. Resolve conflicts and rerun the four-tree comparison."
+            fi
+            for side in official custom; do
+              if [[ -s "$database_dir/$side.tsv" ]]; then
+                awk -F '\t' -v side="$side" '{ print "- " side " " $1 " " $5 " " $2 }' "$database_dir/$side.tsv"
+              fi
+            done
+            if [[ "$database_state" == review_required ]]; then
               echo "Automatic publication is blocked. Validate on a database copy, document the pre-upgrade backup, and define both program and database rollback strategies before approving the exact official tag in the upgrade PR gate."
-            else
-              echo "- No migration/schema/entity path changes detected."
+              echo "Preliminary fingerprint: ${database_fingerprint:-pending_candidate}. Only the exact final Head gate can bind approval."
             fi
           } > "$report"
 

@@ -725,6 +725,10 @@ for invalid in TEST_REF=upgrade/v1.2.3 TEST_HEAD="$trusted_sha" INPUT_EXPECTED_B
   fi
 done
 
+grep -Fq 'database_state=pending_candidate' "$sync_workflow"
+grep -Fq 'database_state=review_required' "$sync_workflow"
+grep -Fq 'analysis_failed' "$sync_workflow"
+fail_if_present "obsolete empty database report" '/tmp/database-files.txt' "$sync_workflow"
 for workflow in "$sync_workflow" "$gate_workflow"; do
   grep -Fq 'mapfile -t trusted_base' "$workflow"
   grep -Fq 'deploy/upstream/' "$workflow"
