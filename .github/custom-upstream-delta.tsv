@@ -46,7 +46,7 @@ path	initial_status	decision	expected_status	category	base_blob	final_blob	shado
 .github/upgrades/0.2.28.md	A	keep	A	custom-docs-ops	@absent	a0d8983ac387cf87178356b054740ca19f191478	-	-	upgrade-review+database-review+candidate-tree-test	记录官方 v0.2.28 升级的冲突解决、影子源语义移植、数据库评审与验证证据
 .github/upgrades/0.2.29.md	A	keep	A	custom-docs-ops	@absent	b1a1a1ec9c408c2e4d0e09446dacd8bd3b664c56	-	-	upgrade-review+database-review+candidate-tree-test	记录官方 v0.2.29 升级的合并核对、影子源评审、数据库评审与验证证据
 .github/upgrades/0.2.30.md	A	keep	A	custom-docs-ops	@absent	2bd27bb5171d086b4aa3a25b5cf33d688b0710d5	-	-	upgrade-review+database-review+candidate-tree-test	记录官方 v0.2.30 升级的合并核对、影子源评审、两处语义移植、数据库评审与验证证据
-.github/upgrades/0.2.31.md	A	keep	A	custom-docs-ops	@absent	58134796f15d01388b75f2bff7396372aa8dcbd5	-	-	upgrade-review+database-review+candidate-tree-test	记录官方 v0.2.31 升级的合并核对、影子源评审、语义移植、数据库评审与验证证据
+.github/upgrades/0.2.31.md	A	keep	A	custom-docs-ops	@absent	338c0cbda9fb269c075602555341cc221169750a	-	-	upgrade-review+database-review+candidate-tree-test	记录官方 v0.2.31 升级的合并核对、影子源评审、语义移植、数据库评审与验证证据
 .github/upgrades/0.2.4.md	A	keep	A	custom-docs-ops	@absent	7073a3588111cfdddad6df85e5e901bd45c5f3e2	-	-	candidate-tree	0.2.4 upgrade report
 .github/upgrades/0.2.5.md	A	keep	A	custom-docs-ops	@absent	f372553e36737a23c2850277d40847d6113cc420	-	-	candidate-tree+targeted-CI	记录 v0.2.5 升级候选树报告
 .github/upgrades/0.2.7.md	A	keep	A	custom-docs-ops	@absent	1c3e9fdcdfce5c881d7ba76a855ffa3129dcbe1c	-	-	candidate-tree+targeted-CI	记录 v0.2.7 升级候选树、冲突语义移植、数据库审查与验证证据
