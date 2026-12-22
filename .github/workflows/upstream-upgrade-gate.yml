@@ -25,6 +25,14 @@ on:
         description: 'Exact upgrade pull request Head SHA that must be checked'
         required: true
         type: string
+      validate_only:
+        description: 'Recover ordinary PR validation only, from trusted main'
+        type: boolean
+        default: false
+      expected_base_sha:
+        description: 'Exact current main commit required for ordinary PR recovery'
+        type: string
+        required: false
       resume_finalization:
         description: 'Resume an already-merged exact Head after a partial trusted finalization failure'
         required: false
@@ -54,7 +62,7 @@ on:
         type: string
 
 concurrency:
-  group: upstream-upgrade-gate
+  group: upstream-upgrade-gate-${{ inputs.pr_number || github.event.pull_request.number }}
   cancel-in-progress: false
 
 permissions:
@@ -65,8 +73,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      issues: write
-      pull-requests: write
+      pull-requests: read
     outputs:
       pr_number: ${{ steps.resolve.outputs.pr_number }}
       base_sha: ${{ steps.resolve.outputs.base_sha }}
@@ -80,6 +87,8 @@ jobs:
       is_upgrade: ${{ steps.resolve.outputs.is_upgrade }}
     env:
       GH_TOKEN: ${{ github.token }}
+      INPUT_VALIDATE_ONLY: ${{ inputs.validate_only || false }}
+      INPUT_EXPECTED_BASE_SHA: ${{ inputs.expected_base_sha }}
       INPUT_PR_NUMBER: ${{ inputs.pr_number }}
       INPUT_EXPECTED_HEAD_SHA: ${{ inputs.expected_head_sha }}
       INPUT_RESUME_FINALIZATION: ${{ inputs.resume_finalization || false }}
@@ -111,6 +120,7 @@ jobs:
               echo "expected_head_sha must be a full 40-character commit SHA." >&2
               exit 1
             fi
+            [[ "$INPUT_PR_NUMBER" =~ ^[1-9][0-9]*$ ]]
             pr_number="$INPUT_PR_NUMBER"
             details="$(
               gh api \
@@ -146,11 +156,22 @@ jobs:
             echo "Upgrade PR #${pr_number} is not open; use explicit finalization recovery only after a partial trusted failure." >&2
             exit 1
           fi
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$recovery_mode" == false ]]; then
+            [[ "$GITHUB_SHA" == "$base_sha" ]] || { echo "Dispatch does not match current main" >&2; exit 1; }
+          fi
           is_upgrade=false
           official_tag=""
           version=""
           vendor_tag=""
-          if [[ "$head_repo" == "$GITHUB_REPOSITORY" && "$head_ref" =~ ^upgrade/v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          [[ "$head_sha" =~ ^[0-9a-f]{40}$ ]]
+          if [[ "${INPUT_VALIDATE_ONLY:-false}" == "true" ]]; then
+            [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/main ]]
+            [[ "$GITHUB_SHA" == "$base_sha" && "$base_sha" == "$INPUT_EXPECTED_BASE_SHA" ]]
+            [[ "$head_repo" == "$GITHUB_REPOSITORY" && "$head_ref" != upgrade/* ]]
+            [[ "$state" == open && "$merged" == false && "$INPUT_RESUME_FINALIZATION" == false ]]
+            [[ "$INPUT_APPROVE_DATABASE_CHANGES" == false && "$INPUT_APPROVE_PROTECTED_CHANGES" == false ]]
+            [[ -z "$INPUT_APPROVED_OFFICIAL_TAG$INPUT_APPROVED_DATABASE_BASE_COMMIT$INPUT_APPROVED_DATABASE_FINGERPRINT" ]]
+          elif [[ "$head_repo" == "$GITHUB_REPOSITORY" && "$head_ref" =~ ^upgrade/v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             is_upgrade=true
             official_tag="${head_ref#upgrade/}"
             version="${official_tag#v}"
@@ -194,18 +215,25 @@ jobs:
             echo "is_upgrade=$is_upgrade"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Checkout non-upgrade pull request revision
-        if: github.event_name == 'pull_request_target' && steps.resolve.outputs.is_upgrade != 'true'
+  ordinary:
+    needs: context
+    if: needs.context.outputs.is_upgrade == 'false'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout trusted base for object-only PR inspection
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: ${{ steps.resolve.outputs.head_sha }}
+          ref: ${{ needs.context.outputs.base_sha }}
           fetch-depth: 0
           filter: blob:none
 
       - name: Reject official upgrades on non-standard branches
-        if: github.event_name == 'pull_request_target' && steps.resolve.outputs.is_upgrade != 'true'
         env:
-          HEAD_SHA: ${{ steps.resolve.outputs.head_sha }}
+          PR_NUMBER: ${{ needs.context.outputs.pr_number }}
+          BASE_SHA: ${{ needs.context.outputs.base_sha }}
+          HEAD_SHA: ${{ needs.context.outputs.head_sha }}
         shell: bash
         run: |
           set -euo pipefail
@@ -228,15 +256,24 @@ jobs:
             '+refs/tags/v*:refs/upstream-tags/v*' \
             --force
 
+          [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]
+          git fetch --no-tags --filter=blob:none origin "refs/pull/$PR_NUMBER/head"
+          [[ "$(git rev-parse FETCH_HEAD)" == "$HEAD_SHA" ]]
+          [[ "$(git rev-parse HEAD)" == "$BASE_SHA" && "$(git rev-parse origin/main)" == "$BASE_SHA" ]]
           : > /tmp/introduced-official-tags.txt
+          git for-each-ref --format='%(refname)' refs/upstream-tags/ > /tmp/official-tag-refs.txt
+          [[ -s /tmp/official-tag-refs.txt ]]
           while IFS= read -r tag_ref; do
             tag="${tag_ref#refs/upstream-tags/}"
             [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || continue
-            if git merge-base --is-ancestor "${tag_ref}^{commit}" "$HEAD_SHA" &&
-               ! git merge-base --is-ancestor "${tag_ref}^{commit}" origin/main; then
-              echo "$tag" >> /tmp/introduced-official-tags.txt
+            if git merge-base --is-ancestor "${tag_ref}^{commit}" "$HEAD_SHA"; then
+              if ! git merge-base --is-ancestor "${tag_ref}^{commit}" origin/main; then
+                echo "$tag" >> /tmp/introduced-official-tags.txt
+              fi
+            else
+              [[ $? == 1 ]] || exit 1
             fi
-          done < <(git for-each-ref --format='%(refname)' refs/upstream-tags/)
+          done < /tmp/official-tag-refs.txt
 
           report_policy=/tmp/validate-upgrade-report-maintenance.sh
           report_validation_log=/tmp/upgrade-report-maintenance.log
@@ -269,16 +306,52 @@ jobs:
           cat "$report_validation_log"
           echo "No new official version was introduced by this non-upgrade PR."
 
+  approvals:
+    needs: context
+    if: needs.context.outputs.is_upgrade == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      INPUT_VALIDATE_ONLY: ${{ inputs.validate_only || false }}
+      INPUT_EXPECTED_BASE_SHA: ${{ inputs.expected_base_sha }}
+      INPUT_PR_NUMBER: ${{ inputs.pr_number }}
+      INPUT_EXPECTED_HEAD_SHA: ${{ inputs.expected_head_sha }}
+      INPUT_RESUME_FINALIZATION: ${{ inputs.resume_finalization || false }}
+      INPUT_APPROVE_DATABASE_CHANGES: ${{ inputs.approve_database_changes || false }}
+      INPUT_APPROVE_PROTECTED_CHANGES: ${{ inputs.approve_protected_changes || false }}
+      INPUT_APPROVED_OFFICIAL_TAG: ${{ inputs.approved_official_tag }}
+      INPUT_APPROVED_DATABASE_BASE_COMMIT: ${{ inputs.approved_database_base_commit }}
+      INPUT_APPROVED_DATABASE_FINGERPRINT: ${{ inputs.approved_database_fingerprint }}
+    steps:
       - name: Record exact-revision approvals
         if: github.event_name == 'workflow_dispatch'
         shell: bash
         run: |
           set -euo pipefail
 
+          if [[ "$INPUT_RESUME_FINALIZATION" == true ]]; then
+            [[ "$GITHUB_SHA" == "${{ needs.context.outputs.merge_commit_sha }}" ]]
+          else
+            [[ "$GITHUB_SHA" == "${{ needs.context.outputs.base_sha }}" ]]
+          fi
+          current_main="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
+          [[ "$current_main" == "$GITHUB_SHA" ]]
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$INPUT_PR_NUMBER" |
+            jq -e --arg head "$INPUT_EXPECTED_HEAD_SHA" --arg base "${{ needs.context.outputs.base_sha }}" \
+              --arg repo "$GITHUB_REPOSITORY" --arg ref "upgrade/${{ needs.context.outputs.official_tag }}" \
+              --arg resume "$INPUT_RESUME_FINALIZATION" --arg sha "$GITHUB_SHA" '
+                .head.repo.full_name == $repo and .head.ref == $ref and .head.sha == $head and
+                .base.ref == "main" and .base.sha == $base and
+                (if $resume == "true" then .merged and .merge_commit_sha == $sha
+                 else .state == "open" and .merged == false end)' >/dev/null
           labels=()
           markers=()
-          approval_tag="${{ steps.resolve.outputs.official_tag }}"
-          approval_head="${{ steps.resolve.outputs.head_sha }}"
+          approval_tag="${{ needs.context.outputs.official_tag }}"
+          approval_head="${{ needs.context.outputs.head_sha }}"
           if [[ "$INPUT_APPROVE_DATABASE_CHANGES" == "true" ]]; then
             gh label create "upgrade:database-approved" \
               --repo "$GITHUB_REPOSITORY" \
@@ -299,7 +372,7 @@ jobs:
           fi
 
           for label in "${labels[@]}"; do
-            gh pr edit "${{ steps.resolve.outputs.pr_number }}" \
+            gh pr edit "${{ needs.context.outputs.pr_number }}" \
               --repo "$GITHUB_REPOSITORY" \
               --add-label "$label"
           done
@@ -310,13 +383,13 @@ jobs:
             for marker in "${markers[@]}"; do
               approval_body+=$'\n'"$marker"
             done
-            gh pr comment "${{ steps.resolve.outputs.pr_number }}" \
+            gh pr comment "${{ needs.context.outputs.pr_number }}" \
               --repo "$GITHUB_REPOSITORY" \
               --body "$approval_body"
           fi
 
   gate:
-    needs: context
+    needs: [context, approvals]
     if: needs.context.outputs.is_upgrade == 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -856,6 +929,8 @@ jobs:
     if: ${{ always() }}
     needs:
       - context
+      - ordinary
+      - approvals
       - gate
       - backend
       - frontend
@@ -869,6 +944,8 @@ jobs:
         env:
           CONTEXT_RESULT: ${{ needs.context.result }}
           IS_UPGRADE: ${{ needs.context.outputs.is_upgrade }}
+          ORDINARY_RESULT: ${{ needs.ordinary.result }}
+          APPROVALS_RESULT: ${{ needs.approvals.result }}
           GATE_RESULT: ${{ needs.gate.result }}
           BACKEND_RESULT: ${{ needs.backend.result }}
           FRONTEND_RESULT: ${{ needs.frontend.result }}
@@ -884,6 +961,7 @@ jobs:
 
           case "$IS_UPGRADE" in
             false)
+              [[ "$ORDINARY_RESULT" == success ]] || exit 1
               echo "Non-upgrade pull request classification passed."
               exit 0
               ;;
@@ -896,6 +974,7 @@ jobs:
           esac
 
           required_results=(
+            "approvals=${APPROVALS_RESULT}"
             "gate=${GATE_RESULT}"
             "backend=${BACKEND_RESULT}"
             "frontend=${FRONTEND_RESULT}"
@@ -931,7 +1010,8 @@ jobs:
           (github.event_name == 'pull_request_target' &&
             needs.context.outputs.is_upgrade != 'true') ||
           (github.event_name == 'workflow_dispatch' &&
-            github.ref == 'refs/heads/main')
+            github.ref == 'refs/heads/main' &&
+            (!inputs.validate_only || needs.context.result == 'success'))
         )
       }}
     needs:
@@ -941,6 +1021,7 @@ jobs:
     permissions:
       contents: read
       statuses: write
+      pull-requests: read
     env:
       GH_TOKEN: ${{ github.token }}
       HEAD_SHA: ${{ needs.context.outputs.head_sha || inputs.expected_head_sha || github.event.pull_request.head.sha }}
@@ -948,6 +1029,20 @@ jobs:
       IS_UPGRADE: ${{ needs.context.outputs.is_upgrade }}
       VALIDATION_RESULT: ${{ needs.required_validation.result }}
     steps:
+      - name: Recheck ordinary PR identity before status write
+        if: needs.context.result == 'success' && needs.context.outputs.is_upgrade == 'false'
+        env:
+          HEAD_REF: ${{ needs.context.outputs.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          PR_NUMBER: ${{ needs.context.outputs.pr_number }}
+          BASE_SHA: ${{ needs.context.outputs.base_sha }}
+        run: |
+          set -euo pipefail
+          gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" |
+            jq -e --arg head "$HEAD_SHA" --arg base "$BASE_SHA" '
+              .state == "open" and .merged == false and .base.ref == "main" and
+              .head.sha == $head and .base.sha == $base and .head.ref == env.HEAD_REF and
+              .head.repo.full_name == env.HEAD_REPO' >/dev/null
       - name: Publish trusted result for the exact pull request revision
         shell: bash
         run: |

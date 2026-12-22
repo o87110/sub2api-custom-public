@@ -333,6 +333,8 @@ grep -Fq 'candidate_ref="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"' "$backend_ci" ||
   fail "CI does not classify the exact pull request or pushed branch"
 grep -Fq 'if [[ "$candidate_ref" =~ ^upgrade/v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then' "$backend_ci" ||
   fail "CI official-upgrade branch classification is not exact"
+grep -Fq '.pull_request.head.repo.full_name' "$backend_ci" || fail "missing PR repository identity"
+grep -Fq '"$head_repository" == "$GITHUB_REPOSITORY"' "$backend_ci" || fail "fork PR incorrectly delegated"
 [[ "$(grep -Fc "if: needs.verify-target.outputs.is_official_upgrade != 'true'" "$backend_ci")" -eq 2 ]] ||
   fail "CI must defer exactly the final delta and database checks for official upgrades"
 grep -Fq "if: needs.verify-target.outputs.is_official_upgrade == 'true'" \

@@ -54,12 +54,12 @@ path	initial_status	decision	expected_status	category	base_blob	final_blob	shado
 .github/upgrades/0.2.8.md	A	keep	A	custom-docs-ops	@absent	c057c2b5f8a78c58fdfea174011e1dc07b91deb7	-	-	documentation-consistency-review+candidate-tree-test	同步官方升级记录与仓库边界文档
 .github/upgrades/0.2.9.md	A	keep	A	custom-docs-ops	@absent	be5b33822e5d0b5013c7f803b6f6b159e86fe9da	-	-	documentation-consistency-review+candidate-tree-test	记录官方 v0.2.9 升级、二改交集审查、数据库无变更结论与验证证据
 .github/upstream-shadowed-sources.tsv	A	keep	A	fixed-path	@absent	17bf5beebaf1d4324d2cbe9188abb736e5b1328e	-	-	candidate-tree+shadow-map+thin-bridge-contract	登记 v0.2.1 与 v0.2.4 重命名前后的官方影子源替代关系
-.github/workflows/backend-ci.yml	M	keep	M	fixed-path	5299910a993c3a69925b30ef80899a5e6f500d5b	f8230efe73fc0be71bb97244273cbe9da6a2d3b7	-	-	yaml-parse+action-pin+actionlint+container-safety	并行边界门禁、收窄 Integration 包并为准确 main SHA 产出前端 Release Artifact；集成 harness 保持 UTC，分组用量测试在事务内显式设置业务时区；CI 薄桥接校验绑定受信任 Custom 基线
+.github/workflows/backend-ci.yml	M	keep	M	fixed-path	5299910a993c3a69925b30ef80899a5e6f500d5b	749f0a98d91604872a3e7751e2deae49481a32de	-	-	yaml-parse+action-pin+actionlint+container-safety	并行边界门禁、收窄 Integration 包并为准确 main SHA 产出前端 Release Artifact；集成 harness 保持 UTC，分组用量测试在事务内显式设置业务时区；CI 薄桥接校验绑定受信任 Custom 基线
 .github/workflows/publish-custom.yml	A	keep	A	fixed-path	@absent	6718a4cb6d5de67edd911ea8f45c54e1e2139298	-	-	yaml-parse+action-pin+actionlint+release-safety	只在受控 Release 输入变化时自动创建新 Tag，并保留首次发布和恢复路径
 .github/workflows/release.yml	M	keep	M	fixed-path	c22931ba8a94b54a4a2897c77ced9716ace506f2	d0c57a24cd032cda941441ffc7beef511f2f8e6d	-	-	yaml-parse+action-pin+actionlint+release-safety	复用准确 CI 前端 Artifact、同 SHA 边界证据与固定 scope OCI 缓存并记录耗时
 .github/workflows/security-scan.yml	M	keep	M	fixed-path	76f72ca50ba6ee0af529a75007b4b0923e50ff4d	3c22b8d3aefa53005dfeb96a5439a4f8f4011b46	-	-	yaml-parse+action-pin+actionlint	固定工具路径中的二改构建发布或控制面最小差异
 .github/workflows/upstream-sync.yml	A	keep	A	fixed-path	@absent	adfe7dd9e5a3caa262f7bba3ffc63779ea56c638	-	-	yaml-parse+action-pin+actionlint+upstream-sync-safety	保留完整历史语义并保护内容审计缓存继承测试、返利撤销后端、Migration 与前端集成测试、Grok 继承测试修正、订阅周期、批量重置、分组模型黑名单及 EasyPay 回归测试
-.github/workflows/upstream-upgrade-gate.yml	A	keep	A	fixed-path	@absent	d497c0dd9b48af3fdb8b78286b65e5654ccf830d	-	-	yaml-parse+action-pin+actionlint+upstream-sync-safety	升级门禁保护返利撤销后端、Migration、前端集成测试及其他高风险二改回归，并在 Vendor Tag 事件收敛后侦测、取消误触发的官方 Release，失败关闭生产调度
+.github/workflows/upstream-upgrade-gate.yml	A	keep	A	fixed-path	@absent	8e8d13ea72545f2ccf405207341903d7db01f552	-	-	yaml-parse+action-pin+actionlint+upstream-sync-safety	升级门禁保护返利撤销后端、Migration、前端集成测试及其他高风险二改回归，并在 Vendor Tag 事件收敛后侦测、取消误触发的官方 Release，失败关闭生产调度
 .gitignore	M	keep	M	fixed-path	fb355d7e05e1981f4441045dadd1878788c88608	d7b9fb764d2fc586a84aea70513ee0da00542497	-	-	candidate-tree+targeted-CI	保留 Custom 文档与控制面白名单，并补齐官方已跟踪 seedance 文档的候选树白名单
 .goreleaser.yaml	M	keep	M	fixed-path	19adfdf6dc489acd4af4ed82bdf63f64e16b8e33	25504fd9bffaf9f80cae5368771f45c21c9b2914	-	-	goreleaser-check+release-safety	固定工具路径中的二改构建发布或控制面最小差异
 AGENTS.md	A	keep	A	custom-docs-ops	@absent	96e736e67995af280d711e30f828e9314da88800	-	-	documentation-consistency-review+candidate-tree-test	明确同 SHA CI 证据复用、Integration 登记、自动发布输入、前端 Artifact 与缓存信任边界
@@ -512,7 +512,7 @@ deploy/release/wait-for-required-ci.sh	A	keep	A	fixed-path	@absent	b3bc57953cdd2
 deploy/tests/backend-integration-test.sh	A	keep	A	custom-test	@absent	a79513f890f088db473af2072d4f7abcdb9a8af4	-	-	backend-integration-contract+test-executed-in-CI	只运行并校验全部已登记 Integration 标签包，包括订阅仓储真实 PostgreSQL 原子资格重置用例
 deploy/tests/ci-impact-test.sh	A	keep	A	custom-test	@absent	6baf1abab452a60976914719b335c51aa9856a99	-	-	targeted-CI+candidate-tree-test	保留官方升级测试与二改回归夹具
 deploy/tests/ci-impact.sh	A	keep	A	custom-test	@absent	37f63a94d608fa3a2f01a2a37fc7e84edc5ed898	-	-	targeted-CI+candidate-tree-test	保留官方升级测试与二改回归夹具
-deploy/tests/custom-actions-supply-chain-test.sh	A	keep	A	custom-test	@absent	8310eeaae8c8dfa05d131321b67c14f2b4cc1432	-	-	test-executed-in-CI+actionlint	验证并行 CI、订阅仓储 Integration 登记、准确 SHA Artifact 与 Blob 过滤契约
+deploy/tests/custom-actions-supply-chain-test.sh	A	keep	A	custom-test	@absent	cd094c03a7a1c84b91d98aac150a1ab4e1e43ab1	-	-	test-executed-in-CI+actionlint	验证并行 CI、订阅仓储 Integration 登记、准确 SHA Artifact 与 Blob 过滤契约
 deploy/tests/custom-candidate-tree.sh	A	keep	A	custom-test	@absent	98e8b540b35ad7233c21340ce3dd1969db55ed51	-	-	test-executed-in-CI	验证二改行为和发布边界
 deploy/tests/custom-database-boundary-test.sh	A	keep	A	custom-test	@absent	e2fd073da8d9946fc43bdaac4e426931848f58cd	-	-	database-boundary-unit+candidate-tree-test	验证二改行为和发布边界
 deploy/tests/custom-release-safety-test.sh	A	keep	A	custom-test	@absent	361e16b491ff71d305c566795628c7c796694739	-	-	goreleaser-check+release-safety+runtime-resource-test	验证发布输入分类、同 SHA 门禁复用、前端来源、Manifest 兼容、缓存与耗时契约
@@ -524,17 +524,18 @@ deploy/tests/frontend-dist-safety-test.sh	A	keep	A	custom-test	@absent	a79c40721
 deploy/tests/install-custom-tools.sh	A	keep	A	custom-test	@absent	1f5a5f35dcaa6b1bd1e96b0281f51d5c289056bd	-	-	test-executed-in-CI	验证二改行为和发布边界
 deploy/tests/rehearsal-compose-safety-test.sh	A	keep	A	custom-test	@absent	bd464c44ed971fa96c024b8dc90ea52a44ecfdd1	-	-	compose-runtime-persistence-test	验证 Compose runtime 持久化、旧部署迁移顺序及宿主机执行隔离边界
 deploy/tests/upstream-shadow-map-test.sh	A	keep	A	custom-test	@absent	2cfe4f9fc908a0a1a641321357c8022bcb3ca965	-	-	candidate-tree+shadow-map+thin-bridge-contract	验证 176 条映射及 v0.2.1 与 v0.2.4 重命名前后的 178 个影子源路径
-deploy/tests/upstream-sync-safety-test.sh	A	keep	A	custom-test	@absent	91c52121db33b483e90ceafe5521f52a1f698416	-	-	upstream-sync+crlf-ledger-test	覆盖 Vendor Tag 创建时 Release Workflow 停用、事件收敛、恢复后轮询和误触发取消的失败关闭夹具
+deploy/tests/upstream-sync-safety-test.sh	A	keep	A	custom-test	@absent	a6745370b3bc3632c5ce7d91a7f54cb8c00fc338	-	-	upstream-sync+crlf-ledger-test	覆盖 Vendor Tag 创建时 Release Workflow 停用、事件收敛、恢复后轮询和误触发取消的失败关闭夹具
 deploy/tests/verify-go-toolchain-test.sh	A	keep	A	custom-test	@absent	66a33a5ebed99cda40547ea041d63758fa9794a9	-	-	go-toolchain-positive-negative-fixtures+CI+candidate-tree-test	复用严格 Go 补丁版本门禁并验证版本不一致、重复声明和非法版本均失败关闭
 deploy/tests/verify-go-toolchain.sh	A	keep	A	fixed-path	@absent	5c59b25d046cc953e27453bc7ad8910005786e54	-	-	go-toolchain-positive-negative-fixtures+CI+candidate-tree-test	复用严格 Go 补丁版本门禁并验证版本不一致、重复声明和非法版本均失败关闭
 deploy/upstream/validate-upgrade-report-maintenance.sh	A	keep	A	fixed-path	@absent	f5a53260391239668e82cadba98d48d814a3d803	-	-	upstream-sync+candidate-tree	固定工具路径中的二改上游升级控制面最小差异
-docs/CUSTOM_DEVELOPMENT_CN.md	A	keep	A	custom-docs-ops	@absent	071fc3d22796db60bf3168c0adf750cbc13f2871	-	-	docs-review+affiliate-reversal-tests	登记返利撤销后端与前端 Custom 目录及既有二改边界
+docs/CUSTOM_DEVELOPMENT_CN.md	A	keep	A	custom-docs-ops	@absent	e1855839f7a1d511745b685afa356aa598cfa61e	-	-	docs-review+affiliate-reversal-tests	登记返利撤销后端与前端 Custom 目录及既有二改边界
 docs/custom/FEATURES_CN.md	A	keep	A	custom-docs-ops	@absent	1a91cc2203fe94c9afe318fd1ac48cb9ebf8c9e3	-	-	docs-review+database-boundary-review	记录支付渠道不可用时订单本地取消/过期降级及迟到支付恢复策略
 docs/custom/MAINTENANCE_CN.md	A	keep	A	custom-docs-ops	@absent	a0f728877394b8584cc5a2f383e43f9b60d9bd21	-	-	documentation-consistency-review	同步 112 个薄桥边界、发布门禁与运维约束
 docs/custom/OPERATIONS_CN.md	A	keep	A	custom-docs-ops	@absent	762ea34280de20a2f951bbf8aea260f2ccdfab55	-	-	documentation-consistency-review+database-boundary-review	补充 v0.2.4 模型列重命名与鉴权 Trigger 修复的备份及副本验证要求
 docs/custom/REPOSITORY_RELEASE_CN.md	A	keep	A	custom-docs-ops	@absent	88b9a8afcaf25bcab6c506c1d01b713084f38806	-	-	documentation-consistency-review	记录生产发布信任链及 Vendor Tag 误触发官方 Release 的事件收敛与失败关闭规则
 docs/custom/SECURITY_CN.md	A	keep	A	custom-docs-ops	@absent	49b4f1997d733d9ce78831c71acdf37c68530bc9	-	-	documentation-consistency-review	明确发布权限、资产信任边界及 Vendor Tag 误触发官方 Release 时的取消与失败关闭策略
 docs/custom/TESTING_CN.md	A	keep	A	custom-docs-ops	@absent	83eddc8363668aa690a4edcd59533bed00dd7c99	-	-	docs-review+database-boundary-review	记录支付订单上游不可用本地降级、库存释放、审计和已支付保护回归
+docs/custom/UPGRADE_PERFORMANCE_CN.md	A	keep	A	custom-docs-ops	@absent	77276056abaae45dd49bd104adf9f77c0b46a0fa	-	-	documentation-consistency-review+candidate-tree-test	说明升级自动化、性能样本、保守启用条件和恢复流程
 docs/custom/UPSTREAM_SYNC_CN.md	A	keep	A	custom-docs-ops	@absent	b8a05ec6f1317c43acf0d99b9e8c4c1dbe4ca945	-	-	documentation-consistency-review	记录 Vendor Tag 事件收敛、官方 Release 误触发取消及精确最终器恢复要求
 frontend/package.json	M	keep	M	fixed-path	e5c4098fba25c14fec5763b6498bfb2b3f0348bd	895f3d7a2aaadce1a02fba0a400e1b8c42375ec8	-	-	frontend-security+pnpm-audit+build	在既有 PostCSS 安全升级上，以最小条件 Override 将受影响 nanoid 版本固定到 3.3.18
 frontend/pnpm-lock.yaml	M	keep	M	fixed-path	80de0f2f83008054f9de25ddf57e6c6421fd69de	88903cf487aca5b5f26846c6d438c03170dd320d	-	-	frontend-security+pnpm-audit+build	锁定 PostCSS 间接依赖 nanoid 3.3.18 及对应完整性摘要

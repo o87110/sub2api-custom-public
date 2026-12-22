@@ -69,7 +69,10 @@ jobs:
           candidate_ref="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
           is_official_upgrade=false
           if [[ "$candidate_ref" =~ ^upgrade/v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            is_official_upgrade=true
+            head_repository="$(jq -er '.pull_request.head.repo.full_name' "$GITHUB_EVENT_PATH")"
+            if [[ "$is_pull_request" == true && "$head_repository" == "$GITHUB_REPOSITORY" ]]; then
+              is_official_upgrade=true
+            fi
           fi
           is_full_validation=false
           if [[ "$GITHUB_EVENT_NAME" == "push" || "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
