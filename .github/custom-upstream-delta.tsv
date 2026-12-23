@@ -537,14 +537,14 @@ deploy/tests/verify-go-toolchain.sh	A	keep	A	fixed-path	@absent	5c59b25d046cc953
 deploy/upstream/analyze-upgrade.py	A	keep	A	fixed-path	@absent	598209e1892ec782c4394e89494e1cba478862aa	-	-	upgrade-replay+upstream-sync-safety+candidate-tree-test	四树与影子来源只读分析入口
 deploy/upstream/generate-upgrade-files.py	A	keep	A	fixed-path	@absent	ccf5b506336cc47381e8b05b0a0bdb5f94d4f524	-	-	upgrade-replay+upstream-sync-safety+candidate-tree-test	私有目录升级草案生成入口
 deploy/upstream/validate-upgrade-report-maintenance.sh	A	keep	A	fixed-path	@absent	f5a53260391239668e82cadba98d48d814a3d803	-	-	upstream-sync+candidate-tree	固定工具路径中的二改上游升级控制面最小差异
-docs/CUSTOM_DEVELOPMENT_CN.md	A	keep	A	custom-docs-ops	@absent	e1855839f7a1d511745b685afa356aa598cfa61e	-	-	docs-review+affiliate-reversal-tests	登记返利撤销后端与前端 Custom 目录及既有二改边界
+docs/CUSTOM_DEVELOPMENT_CN.md	A	keep	A	custom-docs-ops	@absent	d004ccffe39a3dac5bb03643e74b068a4d4980bf	-	-	docs-review+affiliate-reversal-tests	登记返利撤销后端与前端 Custom 目录及既有二改边界
 docs/custom/FEATURES_CN.md	A	keep	A	custom-docs-ops	@absent	1a91cc2203fe94c9afe318fd1ac48cb9ebf8c9e3	-	-	docs-review+database-boundary-review	记录支付渠道不可用时订单本地取消/过期降级及迟到支付恢复策略
 docs/custom/MAINTENANCE_CN.md	A	keep	A	custom-docs-ops	@absent	a0f728877394b8584cc5a2f383e43f9b60d9bd21	-	-	documentation-consistency-review	同步 112 个薄桥边界、发布门禁与运维约束
 docs/custom/OPERATIONS_CN.md	A	keep	A	custom-docs-ops	@absent	762ea34280de20a2f951bbf8aea260f2ccdfab55	-	-	documentation-consistency-review+database-boundary-review	补充 v0.2.4 模型列重命名与鉴权 Trigger 修复的备份及副本验证要求
 docs/custom/REPOSITORY_RELEASE_CN.md	A	keep	A	custom-docs-ops	@absent	550d2a74747fd5e8078ea842ffd85c2f8c22f1f5	-	-	documentation-consistency-review	记录生产发布信任链及 Vendor Tag 误触发官方 Release 的事件收敛与失败关闭规则
 docs/custom/SECURITY_CN.md	A	keep	A	custom-docs-ops	@absent	49b4f1997d733d9ce78831c71acdf37c68530bc9	-	-	documentation-consistency-review	明确发布权限、资产信任边界及 Vendor Tag 误触发官方 Release 时的取消与失败关闭策略
 docs/custom/TESTING_CN.md	A	keep	A	custom-docs-ops	@absent	83eddc8363668aa690a4edcd59533bed00dd7c99	-	-	docs-review+database-boundary-review	记录支付订单上游不可用本地降级、库存释放、审计和已支付保护回归
-docs/custom/UPGRADE_PERFORMANCE_CN.md	A	keep	A	custom-docs-ops	@absent	9e145ab6264a827db8d1afe6a03f767b633b0a6c	-	-	documentation-consistency-review+candidate-tree-test	说明升级自动化、性能样本、保守启用条件和恢复流程
+docs/custom/UPGRADE_PERFORMANCE_CN.md	A	keep	A	custom-docs-ops	@absent	77ad9f66816f3c356fe8e5770476070d6b508a6c	-	-	documentation-consistency-review+candidate-tree-test	说明升级自动化、性能样本、保守启用条件和恢复流程
 docs/custom/UPSTREAM_SYNC_CN.md	A	keep	A	custom-docs-ops	@absent	b8a05ec6f1317c43acf0d99b9e8c4c1dbe4ca945	-	-	documentation-consistency-review	记录 Vendor Tag 事件收敛、官方 Release 误触发取消及精确最终器恢复要求
 frontend/package.json	M	keep	M	fixed-path	e5c4098fba25c14fec5763b6498bfb2b3f0348bd	895f3d7a2aaadce1a02fba0a400e1b8c42375ec8	-	-	frontend-security+pnpm-audit+build	在既有 PostCSS 安全升级上，以最小条件 Override 将受影响 nanoid 版本固定到 3.3.18
 frontend/pnpm-lock.yaml	M	keep	M	fixed-path	80de0f2f83008054f9de25ddf57e6c6421fd69de	88903cf487aca5b5f26846c6d438c03170dd320d	-	-	frontend-security+pnpm-audit+build	锁定 PostCSS 间接依赖 nanoid 3.3.18 及对应完整性摘要

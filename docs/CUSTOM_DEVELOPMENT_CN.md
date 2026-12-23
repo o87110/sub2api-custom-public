@@ -84,6 +84,7 @@ Watcher 或业务辅助函数。`delegate`/`view` 相对 Vendor 新增的函数�
 - [安全边界](custom/SECURITY_CN.md)
 - [测试与验收](custom/TESTING_CN.md)
 - [同步官方版本](custom/UPSTREAM_SYNC_CN.md)
+- [官方升级提示词（复制使用）](custom/UPGRADE_PERFORMANCE_CN.md#官方升级提示词)
 - [官方升级自动化、性能基线与恢复](custom/UPGRADE_PERFORMANCE_CN.md)
 
 ## 必须保持的约束

@@ -2,6 +2,23 @@
 
 只对 `o87110/sub2api-custom-public` 生效。先让控制面通过独立普通 PR 进入可信 main。不得从候选分支加载有写权限的流程。正式升级、发布及生产主机维护分别授权。现有通用 Skill 保留。
 
+## 官方升级提示词
+
+确认本机已安装专用 Skill `$sub2api-official-upgrade` 后，在本仓库的 Codex 会话中复制发送以下整段。提示词包含合并和发布授权，仅检查版本或制定计划时请勿使用。
+
+```text
+使用 $sub2api-official-upgrade，按仓库规范将 sub2api-custom-public 升级到 Wei-Shaw/sub2api 最新正式版。
+先预检并核实进度。已是最新版时只核查发布状态。断点续跑前重新验证输入，仅复用可信且仍有效的结果。
+同步上游，审核官方增量、二改重叠、影子来源和数据库变更，更新 Vendor 基线、差异台账及升级报告，完成回归和必需门禁。
+
+授权本次升级所需的分支操作、提交、推送、创建与合并 PR、创建不可变标签及自动构建发布，无需重复确认。
+控制面改动先单独合入可信 main。仅同仓普通 PR 的 pull_request_target 未启动时，用可信 main 的 validate_only 恢复。
+不得绕过分支保护、CI 或数据库人工审核，不操作生产服务器和生产数据库。遇到待审批或其他阻断时，保留现场并说明下一步。
+
+核实 vendor 标签指向官方提交，Custom Release 对应通过完整 CI 的准确 main SHA。
+验收双架构资产、校验和、Manifest 和 GHCR 摘要，汇总版本、PR、验证结果、发布链接、耗时和剩余风险。
+```
+
 ## Apple 部署测试范围
 
 - Linux 执行通用 Shell、发布和部署检查。仅在 `deploy/apple-container.sh`、`deploy/tests/apple-container-test.sh`、`deploy/tests/fixtures/bin/` 或共享 `deploy/.env.example` 变动时，在 `macos-15-intel` 运行原生测试。Linux amd64 和 arm64 发布验证保持不变。
@@ -29,7 +46,7 @@
 
 当前流程为版本和引用核对 → 分段分析与合并前数据库清单 → 候选语义移植和草案 → 人工审核 → 双重薄桥检查 → 后端分项及前端并行 → 可信最终器 → main 完整 CI（Linux 和原生 Apple 分开）→ 精确 SHA 发布 → 远端资产复核。
 
-本地安装的 `$sub2api-official-upgrade` 负责范围、授权、人工判断及编排。可使用提示词“用 $sub2api-official-upgrade 检查并升级本仓库至官方最新正式版，按已授权范围推进至公开发布验收，遇人工审核条件停止，保持不可变标签，不操作生产主机或数据库”。Skill 以外可从仓库根直接运行以下入口。Windows 用 Git Bash 执行仓库 Shell，Python 建议加 `-B -X utf8`。
+专用 Skill 负责按授权编排升级流程，人工审批仍由维护者完成。也可从仓库根目录直接运行以下入口。Windows 用 Git Bash 执行仓库 Shell，Python 建议加 `-B -X utf8`。
 
 |入口（python tools/sub2api_upgrade.py）|行为与阻断条件|
 |---|---|
