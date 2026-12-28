@@ -201,6 +201,7 @@ thin_bridge_allowed() {
       backend/internal/service/channel_monitor_types.go | \
       backend/internal/service/content_moderation_email.go | \
       backend/internal/service/content_moderation.go | \
+      backend/internal/service/content_moderation_openai_safety.go | \
       backend/internal/service/gateway_bedrock.go | \
       backend/internal/service/gateway_count_tokens.go | \
       backend/internal/service/gateway_forward_as_chat_completions.go | \
