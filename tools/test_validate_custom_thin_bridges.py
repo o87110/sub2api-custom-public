@@ -746,6 +746,22 @@ class ThinBridgeContractTests(unittest.TestCase):
             [],
         )
 
+    def test_v0233_binds_openai_safety_threshold_to_the_exact_vendor(self) -> None:
+        path = "backend/internal/service/content_moderation_openai_safety.go"
+        vendor = "efc24fdc0bc22376cb0c5652960c4637269155b9"
+        self.assertEqual(
+            validator.BASELINE_DELEGATE_VIEW_CALL_DELTAS[(vendor, path)],
+            (("RecordOpenAISafetyEvent", "effectiveContentModerationConfigForUser"),),
+        )
+        self.assertNotIn(path, validator.APPROVED_DELEGATE_VIEW_CALL_DELTAS)
+        raw = "backend/internal/service/openai_gateway_chat_completions_raw.go"
+        self.assertCountEqual(
+            validator.BASELINE_DELEGATE_VIEW_CALL_DELTAS[(vendor, raw)],
+            [*validator.APPROVED_DELEGATE_VIEW_CALL_DELTAS[raw],
+             ("forwardAsRawChatCompletionsWithStartTime", "writeChatCompletionsError")],
+        )
+        self.assertNotIn(("998890b2d8841464191cea06a297b27d39adb2f6", path), validator.BASELINE_DELEGATE_VIEW_CALL_DELTAS)
+
     def test_v0230_binds_the_video_read_guard_calls_to_the_exact_vendor(self) -> None:
         vendor = "bbdd6de93857a7c3c1a678488f9a963ba4406896"
         forward_path = "backend/internal/service/openai_gateway_forward.go"
