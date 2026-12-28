@@ -1,4 +1,5 @@
-# Mechanical rebind to vendor-0.2.33. The violation counter SQL change was manually reviewed.
+# Official v0.2.33: existing 95 paths, updated violation_counter.go read queries. Human review required.
+# See .github/upgrades/0.2.33.md for copy validation and rollback requirements.
 # path	baseline commit	baseline blob	target blob	target SQL semantic SHA-256	per-file change SHA-256
 backend/ent/schema/user_affiliate.go	efc24fdc0bc22376cb0c5652960c4637269155b9	@absent	4d8207924c78adf53979e56157297454fe92a419	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	2342fdc93578462a153f07df5f4af60e889edc9e2444e0fe4e7899378807f4f7
 backend/ent/schema/user_affiliate_ledger.go	efc24fdc0bc22376cb0c5652960c4637269155b9	@absent	683972d2dec856b907ab889286377bea3f5ef304	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	5bd6e82903b927b8f3211128d0ea6d11f4bc5268fa24eeb4afb7500e158e94cf
