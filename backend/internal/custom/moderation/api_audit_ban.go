@@ -28,14 +28,14 @@ func ValidateAPIAuditBanThreshold(threshold int) error {
 }
 
 // IsAPIAuditViolation identifies a flagged result that belongs to the API
-// moderation enforcement stream. Upstream cyber-policy and Claude Safeguard
+// moderation enforcement stream. Upstream cyber-policy, Claude Safeguard and non-image OpenAI safety
 // blocks are included: they are an API request rejection and must honor the same
 // dedicated ban threshold when that rule is enabled.
 func IsAPIAuditViolation(action string, flagged bool) bool {
 	if !flagged {
 		return false
 	}
-	return action == "allow" || action == "block" || action == "cyber_policy" || action == "claude_safeguard"
+	return action == "allow" || action == "block" || action == "cyber_policy" || action == "claude_safeguard" || action == "openai_safety"
 }
 
 // EvaluateBanRules keeps the existing total rule authoritative while allowing

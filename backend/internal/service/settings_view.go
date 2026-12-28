@@ -19,6 +19,7 @@ type SystemSettings struct {
 	PromoCodeEnabled                    bool
 	PasswordResetEnabled                bool
 	FrontendURL                         string
+	FrontendURLAllowlist                []string
 	InvitationCodeEnabled               bool
 	InvitationCodeHintText              string
 	InvitationCodeHintURL               string

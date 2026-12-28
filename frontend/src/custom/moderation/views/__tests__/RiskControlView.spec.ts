@@ -1238,7 +1238,15 @@ describe('admin RiskControlView', () => {
       error: 'upstream_status=400 code=invalid_prompt\nYour prompt was flagged as potentially violating our usage policy.',
       violation_count: 0,
     })
-    listLogs.mockResolvedValue({ items: [safeguardRow, oaiSafetyRow], total: 2, page: 1, page_size: 20, pages: 1 })
+    const countedRow = contentModerationLog({
+      ...oaiSafetyRow,
+      id: 13,
+      request_id: 'req-oai-counted',
+      mode: 'post_upstream',
+      violation_count: 2,
+      email_sent: true,
+    })
+    listLogs.mockResolvedValue({ items: [safeguardRow, oaiSafetyRow, countedRow], total: 3, page: 1, page_size: 20, pages: 1 })
     const wrapper = mountRiskControlView()
 
     await flushPromises()
@@ -1246,7 +1254,8 @@ describe('admin RiskControlView', () => {
     expect(sgBadge).toBeDefined()
     expect(sgBadge!.classes()).toContain('bg-red-100')
 
-    const oaiBadge = wrapper.findAll('span.rounded-md').find((el) => el.text() === 'admin.riskControl.action.openaiSafety')
+    const [oaiBadge, countedBadge] = wrapper.findAll('span.rounded-md').filter((el) => el.text() === 'admin.riskControl.action.openaiSafety')
+    expect(countedBadge!.classes()).toContain('bg-red-100')
     expect(oaiBadge).toBeDefined()
     expect(oaiBadge!.classes()).toContain('bg-pink-100')
     expect(oaiBadge!.classes()).not.toContain('bg-amber-100')

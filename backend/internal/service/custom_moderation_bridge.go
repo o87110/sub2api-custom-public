@@ -13,7 +13,7 @@ import (
 
 type contentModerationViolationCounter interface {
 	CountFlaggedByUserSince(ctx context.Context, userID int64, since time.Time, excludeCyberPolicy bool) (int, error)
-	CountAPIAuditFlaggedByUserSince(ctx context.Context, userID int64, since time.Time) (int, error)
+	CountAPIAuditFlaggedByUserSince(ctx context.Context, userID int64, since time.Time, excludeCyberPolicy bool) (int, error)
 }
 
 // AttachCustomViolationCounter installs the custom read port before the server starts.
@@ -40,11 +40,12 @@ func (s *ContentModerationService) countAPIAuditFlaggedByUserSince(
 	ctx context.Context,
 	userID int64,
 	since time.Time,
+	excludeCyberPolicy bool,
 ) (int, error) {
 	if s == nil || s.violationCounter == nil {
 		return 0, fmt.Errorf("custom API audit violation counter is unavailable")
 	}
-	return s.violationCounter.CountAPIAuditFlaggedByUserSince(ctx, userID, since)
+	return s.violationCounter.CountAPIAuditFlaggedByUserSince(ctx, userID, since, excludeCyberPolicy)
 }
 
 const (
@@ -100,7 +101,7 @@ func (s *ContentModerationService) evaluateContentModerationBanRules(
 	if apiAuditRuleActive {
 		apiAuditCount = 1
 		if !since.IsZero() {
-			if n, err := s.countAPIAuditFlaggedByUserSince(ctx, *log.UserID, since); err == nil {
+			if n, err := s.countAPIAuditFlaggedByUserSince(ctx, *log.UserID, since, cfg.CyberPolicyExcludeFromBanCount); err == nil {
 				apiAuditCount = n + 1
 			} else {
 				slog.Warn("content_moderation.api_audit_violation_count_failed", "user_id", *log.UserID, "error", err)
@@ -281,6 +282,8 @@ func (s *ContentModerationService) tryRecordCustomCyberPolicyEvent(ctx context.C
 		config:             snapshot.config,
 		riskControlEnabled: snapshot.riskControlEnabled,
 	}
+	_, allowlisted := snapshot.allowlistedUsers[in.UserID]
+	in.LogOnly = in.LogOnly || allowlisted
 	custommoderation.RecordCyberPolicyEvent(ctx, toCustomCyberPolicyEvent(in), adapter)
 	return true
 }

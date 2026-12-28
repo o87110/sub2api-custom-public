@@ -36,6 +36,7 @@ type SystemSettings struct {
 	PromoCodeEnabled                    bool                     `json:"promo_code_enabled"`
 	PasswordResetEnabled                bool                     `json:"password_reset_enabled"`
 	FrontendURL                         string                   `json:"frontend_url"`
+	FrontendURLAllowlist                []string                 `json:"frontend_url_allowlist"`
 	InvitationCodeEnabled               bool                     `json:"invitation_code_enabled"`
 	InvitationCodeHintText              string                   `json:"invitation_code_hint_text"`
 	InvitationCodeHintURL               string                   `json:"invitation_code_hint_url"`
