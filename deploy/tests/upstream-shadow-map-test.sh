@@ -3,7 +3,7 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 shadow_map="${UPSTREAM_SHADOW_MAP:-$repo_root/.github/upstream-shadowed-sources.tsv}"
-expected_count="${UPSTREAM_SHADOW_EXPECTED_COUNT:-179}"
+expected_count="${UPSTREAM_SHADOW_EXPECTED_COUNT:-180}"
 
 fail() {
   echo "ERROR: $*" >&2
@@ -48,11 +48,12 @@ assert_mapping() {
   grep -Fqx -- "$1" "$rows" || fail "required exact shadow mapping is missing: $1"
 }
 
-if [[ "$expected_count" -eq 179 ]]; then
+if [[ "$expected_count" -eq 180 ]]; then
   assert_mapping $'backend/internal/repository/content_moderation_repo.go\tbackend/internal/custom/moderation/violation_counter.go'
   assert_mapping $'backend/internal/handler/openai_gateway_cyber_test.go\tbackend/internal/handler/openai_gateway_custom_test.go'
   assert_mapping $'backend/internal/repository/content_moderation_repo_test.go\tbackend/internal/custom/moderation/violation_counter_test.go'
   assert_mapping $'backend/internal/service/content_moderation.go\tbackend/internal/custom/moderation/api_audit_ban.go|backend/internal/custom/moderation/api_audit_scope.go|backend/internal/custom/moderation/cyber_policy.go|backend/internal/custom/moderation/excerpt.go|backend/internal/custom/moderation/group_scope_reconcile.go|backend/internal/custom/moderation/user_ban_threshold.go'
+  assert_mapping $'backend/internal/service/content_moderation_openai_safety.go\tbackend/internal/custom/moderation/api_audit_ban.go|backend/internal/custom/moderation/user_ban_threshold.go|backend/internal/custom/moderation/violation_counter.go'
   assert_mapping $'backend/internal/service/content_moderation_cyber_test.go\tbackend/internal/custom/moderation/cyber_policy_test.go|backend/internal/service/custom_moderation_bridge_test.go'
   assert_mapping $'backend/internal/service/content_moderation_test.go\tbackend/internal/custom/moderation/api_audit_ban_test.go|backend/internal/custom/moderation/api_audit_scope_test.go|backend/internal/custom/moderation/excerpt_test.go|backend/internal/custom/moderation/group_scope_reconcile_test.go|backend/internal/custom/moderation/user_ban_threshold_test.go|backend/internal/service/custom_moderation_bridge_test.go'
   assert_mapping $'backend/internal/service/content_moderation_email.go\tbackend/internal/custom/moderation/cyber_policy.go'
@@ -418,6 +419,7 @@ backend/internal/handler/openai_gateway_cyber_test.go
 backend/internal/payment/load_balancer.go
 backend/internal/payment/load_balancer_test.go
 backend/internal/service/content_moderation.go
+backend/internal/service/content_moderation_openai_safety.go
 backend/internal/service/content_moderation_cyber_test.go
 backend/internal/service/content_moderation_email.go
 backend/internal/service/content_moderation_test.go

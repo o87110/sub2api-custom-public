@@ -685,6 +685,7 @@ jobs:
           protected_pattern="${protected_pattern}|^frontend/src/api/__tests__/admin\.affiliates\.reversal\.spec\.ts$"
           protected_pattern="${protected_pattern}|^frontend/src/components/common/__tests__/DataTable\.spec\.ts$"
           protected_pattern="${protected_pattern}|^backend/internal/service/content_moderation_runtime_cache_test\.go$"
+          protected_pattern="${protected_pattern}|^backend/internal/service/content_moderation_openai_safety\.go$"
           protected_pattern="${protected_pattern}|^frontend/src/components/account/__tests__/CreateAccountModal\.grok\.spec\.ts$"
           protected_pattern="${protected_pattern}|^backend/internal/handler/admin/setting_handler_(audit|partial_payload_test)\.go$"
           protected_pattern="${protected_pattern}|^backend/internal/handler/setting_handler_public_test\.go$|^frontend/src/views/auth/__tests__/RegisterView\.spec\.ts$"

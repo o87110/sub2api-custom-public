@@ -7220,6 +7220,27 @@ BASELINE_DELEGATE_VIEW_CALL_DELTAS[(
 )
 
 
+# The final reasoning ceiling in v0.2.33 adds one more official denial
+# with the same owner and callee as the v0.2.29 change.
+_v0233_vendor_commit = "efc24fdc0bc22376cb0c5652960c4637269155b9"
+BASELINE_DELEGATE_VIEW_CALL_DELTAS[(
+    _v0233_vendor_commit,
+    "backend/internal/service/openai_gateway_chat_completions_raw.go",
+)] = _reviewed_baseline_delta(
+    APPROVED_DELEGATE_VIEW_CALL_DELTAS[
+        "backend/internal/service/openai_gateway_chat_completions_raw.go"
+    ],
+    add=(("forwardAsRawChatCompletionsWithStartTime", "writeChatCompletionsError"),),
+)
+
+
+# v0.2.33 applies user thresholds to counted OpenAI safety events.
+BASELINE_DELEGATE_VIEW_CALL_DELTAS[(
+    _v0233_vendor_commit,
+    "backend/internal/service/content_moderation_openai_safety.go",
+)] = (("RecordOpenAISafetyEvent", "effectiveContentModerationConfigForUser"),)
+
+
 FUNCTION_START_PATTERNS = (
 
 
