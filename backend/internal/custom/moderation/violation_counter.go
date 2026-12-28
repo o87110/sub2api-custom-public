@@ -10,7 +10,7 @@ import (
 // ViolationCounter is the narrow custom read port used by the official moderation service.
 type ViolationCounter interface {
 	CountFlaggedByUserSince(ctx context.Context, userID int64, since time.Time, excludeCyberPolicy bool) (int, error)
-	CountAPIAuditFlaggedByUserSince(ctx context.Context, userID int64, since time.Time) (int, error)
+	CountAPIAuditFlaggedByUserSince(ctx context.Context, userID int64, since time.Time, excludeCyberPolicy bool) (int, error)
 }
 
 type sqlViolationCounter struct {
@@ -39,8 +39,7 @@ func (c *sqlViolationCounter) CountFlaggedByUserSince(
 	// the risk-control allowlist. The mode literals must match
 	// service.ContentModerationModeCyberLogOnly and ContentModerationModeRiskControlLogOnly;
 	// 'image_safety' must match service.ContentModerationActionImageSafety.
-	// Official v0.2.31 handles Claude Safeguard like cyber_policy: the exclusion
-	// switch drops both literals, which must match the service action constants.
+	// Match all three upstream rejection actions in the service exclusion switch.
 	var count int
 	err := c.db.QueryRowContext(ctx, `
 WITH last_auto_ban AS (
@@ -57,7 +56,7 @@ WHERE user_id = $1
   AND action <> 'cyber_policy_out_of_scope'
   AND mode <> 'cyber_log_only'
   AND mode <> 'risk_control_log_only'
-  AND ($3::bool IS FALSE OR action NOT IN ('cyber_policy', 'claude_safeguard'))
+  AND ($3::bool IS FALSE OR action NOT IN ('cyber_policy', 'claude_safeguard', 'openai_safety'))
   AND created_at >= $2
   AND created_at > COALESCE((SELECT at FROM last_auto_ban), '-infinity'::timestamptz)
 `, userID, since, excludeCyberPolicy).Scan(&count)
@@ -71,6 +70,7 @@ func (c *sqlViolationCounter) CountAPIAuditFlaggedByUserSince(
 	ctx context.Context,
 	userID int64,
 	since time.Time,
+	excludeCyberPolicy bool,
 ) (int, error) {
 	if userID <= 0 {
 		return 0, nil
@@ -92,12 +92,13 @@ SELECT COUNT(*)
 FROM content_moderation_logs
 WHERE user_id = $1
   AND flagged = TRUE
-  AND action IN ('allow', 'block', 'cyber_policy', 'claude_safeguard')
+  AND action IN ('allow', 'block', 'cyber_policy', 'claude_safeguard', 'openai_safety')
   AND mode <> 'cyber_log_only'
   AND mode <> 'risk_control_log_only'
+  AND ($3::bool IS FALSE OR action IN ('allow', 'block'))
   AND created_at >= $2
   AND created_at > COALESCE((SELECT at FROM last_auto_ban), '-infinity'::timestamptz)
-`, userID, since).Scan(&count)
+`, userID, since, excludeCyberPolicy).Scan(&count)
 	if err != nil {
 		return 0, fmt.Errorf("count custom API audit violations: %w", err)
 	}

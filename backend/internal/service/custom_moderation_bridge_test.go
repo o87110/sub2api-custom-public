@@ -43,9 +43,61 @@ func (s *customViolationCounterStub) CountAPIAuditFlaggedByUserSince(
 	_ context.Context,
 	_ int64,
 	_ time.Time,
+	_ bool,
 ) (int, error) {
 	s.apiAuditCalls++
 	return s.apiAuditCount, s.apiAuditErr
+}
+
+func TestCustomOpenAISafetyHonorsUserAndAPIAuditThresholds(t *testing.T) {
+	repo := &contentModerationTestRepo{}
+	users := &contentModerationTestUserRepo{user: &User{ID: 42, Role: RoleUser, Status: StatusActive}}
+	cfg := defaultContentModerationConfig()
+	cfg.AutoBanEnabled = true
+	cfg.BanThreshold = 1
+	cfg.UserBanThresholds = []UserBanThresholdOverride{{UserID: 42, BanThreshold: 3}}
+	cfg.APIAuditBanEnabled = true
+	cfg.APIAuditBanThreshold = 2
+	raw, err := json.Marshal(cfg)
+	require.NoError(t, err)
+	svc := NewContentModerationService(&contentModerationTestSettingRepo{values: map[string]string{
+		SettingKeyRiskControlEnabled:      "true",
+		SettingKeyContentModerationConfig: string(raw),
+	}}, repo, nil, nil, users, nil, nil, nil)
+	t.Cleanup(svc.Stop)
+	counter := &customViolationCounterStub{}
+	AttachCustomViolationCounter(svc, counter)
+	in := OpenAISafetyRecordInput{UserID: 42, Model: "gpt-5.4", Endpoint: "/v1/responses"}
+	svc.RecordOpenAISafetyEvent(context.Background(), in)
+	require.Equal(t, StatusActive, users.user.Status)
+	require.Equal(t, 1, counter.apiAuditCalls)
+	counter.count, counter.apiAuditCount = 1, 1
+	svc.RecordOpenAISafetyEvent(context.Background(), in)
+	require.Equal(t, StatusDisabled, users.user.Status)
+	require.Len(t, users.updated, 1)
+}
+
+func TestCustomUpstreamRejectionsRespectSnapshotAllowlist(t *testing.T) {
+	repo := &contentModerationTestRepo{}
+	svc := NewContentModerationService(&contentModerationTestSettingRepo{values: map[string]string{
+		SettingKeyRiskControlEnabled:       "true",
+		SettingKeyCyberPolicyUserAllowlist: "42",
+	}}, repo, nil, nil, nil, nil, nil, nil)
+	t.Cleanup(svc.Stop)
+	counter := &customViolationCounterStub{count: 10, apiAuditCount: 10}
+	AttachCustomViolationCounter(svc, counter)
+	ctx := context.Background()
+	svc.RecordCyberPolicyEvent(ctx, CyberPolicyRecordInput{UserID: 42, Action: ContentModerationActionClaudeSafeguard})
+	svc.RecordOpenAISafetyEvent(ctx, OpenAISafetyRecordInput{UserID: 42, Model: "gpt-5.4"})
+	logs := repo.snapshotLogs()
+	require.Len(t, logs, 2)
+	for _, log := range logs {
+		require.Equal(t, ContentModerationModeCyberLogOnly, log.Mode)
+		require.Zero(t, log.ViolationCount)
+		require.False(t, log.AutoBanned)
+	}
+	require.Zero(t, counter.calls)
+	require.Zero(t, counter.apiAuditCalls)
 }
 
 func TestCustomCyberPolicyPenaltyUsesUserBanThresholdOverride(t *testing.T) {
@@ -535,7 +587,7 @@ func TestCustomViolationCounterAttachmentProvidesAPIAuditCount(t *testing.T) {
 	counter := &customViolationCounterStub{apiAuditCount: 4}
 	AttachCustomViolationCounter(service, counter)
 
-	count, err := service.countAPIAuditFlaggedByUserSince(context.Background(), 1001, time.Now())
+	count, err := service.countAPIAuditFlaggedByUserSince(context.Background(), 1001, time.Now(), false)
 
 	require.NoError(t, err)
 	require.Equal(t, 4, count)

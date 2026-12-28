@@ -435,6 +435,7 @@ export interface SystemSettings {
   promo_code_enabled: boolean;
   password_reset_enabled: boolean;
   frontend_url: string;
+  frontend_url_allowlist: string[];
   invitation_code_enabled: boolean;
   invitation_code_hint_text: string;
   invitation_code_hint_url: string;
@@ -797,6 +798,7 @@ export interface UpdateSettingsRequest {
   promo_code_enabled?: boolean;
   password_reset_enabled?: boolean;
   frontend_url?: string;
+  frontend_url_allowlist?: string[];
   invitation_code_enabled?: boolean;
   invitation_code_hint_text?: string;
   invitation_code_hint_url?: string;
