@@ -39,7 +39,7 @@ func (c *sqlViolationCounter) CountFlaggedByUserSince(
 	// the risk-control allowlist. The mode literals must match
 	// service.ContentModerationModeCyberLogOnly and ContentModerationModeRiskControlLogOnly;
 	// 'image_safety' must match service.ContentModerationActionImageSafety.
-	// Match all three upstream rejection actions in the service exclusion switch.
+	// Historical invalid_prompt rows may predate the log-only mode.
 	var count int
 	err := c.db.QueryRowContext(ctx, `
 WITH last_auto_ban AS (
@@ -54,6 +54,7 @@ WHERE user_id = $1
   AND action <> 'hash_block'
   AND action <> 'image_safety'
   AND action <> 'cyber_policy_out_of_scope'
+  AND highest_category <> 'openai_safety:invalid_prompt'
   AND mode <> 'cyber_log_only'
   AND mode <> 'risk_control_log_only'
   AND ($3::bool IS FALSE OR action NOT IN ('cyber_policy', 'claude_safeguard', 'openai_safety'))
@@ -93,6 +94,7 @@ FROM content_moderation_logs
 WHERE user_id = $1
   AND flagged = TRUE
   AND action IN ('allow', 'block', 'cyber_policy', 'claude_safeguard', 'openai_safety')
+  AND highest_category <> 'openai_safety:invalid_prompt'
   AND mode <> 'cyber_log_only'
   AND mode <> 'risk_control_log_only'
   AND ($3::bool IS FALSE OR action IN ('allow', 'block'))
