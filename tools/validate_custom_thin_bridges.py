@@ -7241,6 +7241,20 @@ BASELINE_DELEGATE_VIEW_CALL_DELTAS[(
 )] = (("RecordOpenAISafetyEvent", "effectiveContentModerationConfigForUser"),)
 
 
+# v0.2.34 shares policy attribution between the Gin and explicit-context paths.
+_v0234_vendor_commit = "73c6954c498473e98a166d2143d5653dae8458d3"
+_v0234_no_account = (_v0234_vendor_commit, "backend/internal/handler/no_account_error.go")
+BASELINE_DELEGATE_VIEW_CALL_DELTAS[_v0234_no_account] = (
+    ("classifyNoAccountErrorWithContext", "service.MarkOpsClientBusinessLimited"),
+)
+BASELINE_DELEGATE_VIEW_CONTROL[_v0234_no_account] = (
+    ("classifyNoAccountErrorFromGin", "if c != nil && c.Request != nil {"),
+    ("classifyNoAccountErrorWithContext", "if c != nil {"),
+    ("classifyNoAccountErrorWithContext", "if classification.LocalPolicyDenied {"),
+    ("classifyNoAccountErrorWithContext", "} else if classification.ModelNotFound {"),
+)
+
+
 FUNCTION_START_PATTERNS = (
 
 

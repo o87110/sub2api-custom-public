@@ -181,6 +181,12 @@ sync/gate 保护模式与 CODEOWNERS（该官方测试因 25 参数签名适配�
 补录不修改业务实现、结构校验或历史预算；生产发布等待补录后的准确 `main` 提交通过
 CI，已有 Vendor Tag 不移动。
 
+官方 v0.2.34（73c6954c498473e98a166d2143d5653dae8458d3）按合并树核对并登记 47 项非默认预算，
+增删数沿用上版。仅对该提交的 no_account_error.go 登记 Gin 请求判空和共享上下文函数
+classifyNoAccountErrorWithContext 的三处分支及一次 MarkOpsClientBusinessLimited 调用，
+使显式上下文和 Gin 路径共用本地策略拒绝与模型不存在的归因。历史规则和默认预算保持不变。
+迁移 255 和违规计数 SQL 在升级 PR 中按最终候选单独审核。
+
 官方 v0.2.33（efc24fdc0bc22376cb0c5652960c4637269155b9）沿用经合并树复核的 46 项非默认预算。
 预登记 content_moderation_openai_safety.go 的委托桥、影子映射和保护路径，旧基线要求
 官方 Blob 完全一致。新基线仅允许 +2/-2，读取用户有效阈值并接收处罚后的通知配置。

@@ -3,7 +3,7 @@ path	initial_status	decision	expected_status	category	base_blob	final_blob	shado
 .github/audit-exceptions.yml	M	keep	M	fixed-path	5881136f578df07d9abac471222fe3b6e0769424	5563f24a5ddea92b6f1d126ba3c49dd64131de9b	-	-	pnpm-audit+exception-validation+candidate-tree-test	移除已过期且不再命中的依赖审计例外，并将仍有效的 xlsx 例外绑定公开仓库维护者
 .github/ci-impact.yml	A	keep	A	fixed-path	@absent	b9b7a9b540fb3aa3c9696e9f40fb8b8a28a8e0f1	-	-	candidate-tree+targeted-CI	官方升级固定路径变更
 .github/custom-database-exceptions.tsv	A	keep	A	fixed-path	@absent	990624a092fd37d36f580704f786a617de9db925	-	-	database-boundary-unit+candidate-tree-test	按 vendor-0.2.33 重绑既有 95 条例外，更新违规计数的两条只读查询指纹，须人工审核
-.github/custom-thin-bridge-contract.tsv	A	keep	A	fixed-path	@absent	02a569bcb1295e171e01dfd820874a8a5fe2036e	-	-	candidate-tree+shadow-map+thin-bridge-contract	固定官方影子源行预算与历史基线覆盖，含 v0.2.20 全部语义移植预算与 v0.2.30 的 43 个薄桥预算
+.github/custom-thin-bridge-contract.tsv	A	keep	A	fixed-path	@absent	cb4f5ce5320a38471a418212c463c5a620c2bf24	-	-	candidate-tree+shadow-map+thin-bridge-contract	固定官方影子源行预算与历史基线覆盖，含 v0.2.20 全部语义移植预算与 v0.2.30 的 43 个薄桥预算
 .github/custom-thin-bridge-reuse.tsv	A	keep	A	fixed-path	@absent	174d6ca0207b6b2fe96f8e074f292b1ba821d93a	-	-	upgrade-replay+upstream-sync-safety+candidate-tree-test	观察已审核提交与双侧 Blob、契约、上下文及调用差异，不授予预算
 .github/custom-tool-versions.env	A	keep	A	fixed-path	@absent	76fb4a6397fdf5727ccedee7b3935343c235b555	-	-	candidate-tree+targeted-CI	同步官方 Go 1.27.5 与 golangci-lint 2.14.0 控制面工具版本，Go 校验和与官方归档核对一致
 .github/custom-upstream-baseline.env	A	keep	A	fixed-path	@absent	65ccfc12443527966d194ec37ec691e78d0958c4	-	-	candidate-tree+targeted-CI	固定工具路径中的二改构建发布或控制面最小差异
@@ -547,7 +547,7 @@ docs/custom/REPOSITORY_RELEASE_CN.md	A	keep	A	custom-docs-ops	@absent	550d2a7474
 docs/custom/SECURITY_CN.md	A	keep	A	custom-docs-ops	@absent	49b4f1997d733d9ce78831c71acdf37c68530bc9	-	-	documentation-consistency-review	明确发布权限、资产信任边界及 Vendor Tag 误触发官方 Release 时的取消与失败关闭策略
 docs/custom/TESTING_CN.md	A	keep	A	custom-docs-ops	@absent	83eddc8363668aa690a4edcd59533bed00dd7c99	-	-	docs-review+database-boundary-review	记录支付订单上游不可用本地降级、库存释放、审计和已支付保护回归
 docs/custom/UPGRADE_PERFORMANCE_CN.md	A	keep	A	custom-docs-ops	@absent	77ad9f66816f3c356fe8e5770476070d6b508a6c	-	-	documentation-consistency-review+candidate-tree-test	说明升级自动化、性能样本、保守启用条件和恢复流程
-docs/custom/UPSTREAM_SYNC_CN.md	A	keep	A	custom-docs-ops	@absent	d795e793d817dd1b4a11460d40f31669fdb28f0e	-	-	documentation-consistency-review	记录 Vendor Tag 事件收敛、官方 Release 误触发取消及精确最终器恢复要求
+docs/custom/UPSTREAM_SYNC_CN.md	A	keep	A	custom-docs-ops	@absent	3f98bfb86610723c8000c81e97ef1e8fab6942df	-	-	documentation-consistency-review	记录 Vendor Tag 事件收敛、官方 Release 误触发取消及精确最终器恢复要求
 frontend/package.json	M	keep	M	fixed-path	91bf139893c0ec8190eeffcaacbc9e9e4bd2ee4f	e0cbfe3d5234c746102fe2f21571cf254ba6d20e	-	-	frontend-security+pnpm-audit+build	在既有 PostCSS 安全升级上，以最小条件 Override 将受影响 nanoid 版本固定到 3.3.18
 frontend/pnpm-lock.yaml	M	keep	M	fixed-path	c34f9a232cfaa3bf49ba80516106ff6ccb267055	d7abdeb40ff26af09e125c96250d573726265b59	-	-	frontend-security+pnpm-audit+build	锁定 PostCSS 间接依赖 nanoid 3.3.18 及对应完整性摘要
 frontend/src/api/__tests__/admin.affiliates.reversal.spec.ts	A	keep	A	custom-test	@absent	fd0bfd87e3f814b677c518d6297364a728de58fc	-	-	affiliate-reversal-vitest+typecheck	验证状态筛选、预览载荷及稳定 Idempotency-Key 撤销提交
@@ -715,10 +715,10 @@ tools/sub2api_upgrade.py	A	keep	A	custom-test	@absent	210ebbac6a72ad0403172abd17
 tools/test_sub2api_upgrade.py	A	keep	A	custom-test	@absent	8dff19d12c9bf9d3bf406d6bbc25b5b1e03dfa2b	-	-	upgrade-replay+upstream-sync-safety+candidate-tree-test	验证升级身份、重绑定、冲突与累计升级条件
 tools/test_upgrade_git_index.py	A	keep	A	custom-test	@absent	d8f058eaecfe8a3e1d1654b346bebbaa49787ac2	-	-	upgrade-replay+upstream-sync-safety+candidate-tree-test	验证批量树对象及影子关系精确匹配
 tools/test_upgrade_metrics.py	A	keep	A	custom-test	@absent	e0b906d7fe336f06e8b38a3d0b6df174d5945ce2	-	-	upgrade-replay+upstream-sync-safety+candidate-tree-test	验证升级耗时基线与区间解析
-tools/test_validate_custom_thin_bridges.py	A	keep	A	custom-test	@absent	5be97d8df70e5127476f167e259ab4fbda15aad9	-	-	thin-bridge-contract-unit+candidate-tree-test	验证未来缺失路径可预登记且实际出现的未登记路径仍失败关闭，并绑定 v0.2.4 官方列排序调用与控制流
+tools/test_validate_custom_thin_bridges.py	A	keep	A	custom-test	@absent	11b650a618cd3e774f1bb657df6013b25457acdc	-	-	thin-bridge-contract-unit+candidate-tree-test	验证未来缺失路径可预登记且实际出现的未登记路径仍失败关闭，并绑定 v0.2.4 官方列排序调用与控制流
 tools/test_validate_pnpm_audit.py	A	keep	A	custom-test	@absent	f2b4131c3cf849984aa455f80881c4b08e9f5be1	-	-	test-executed-in-CI	验证二改行为和发布边界
 tools/upgrade_bridges.py	A	keep	A	custom-test	@absent	be380fe764647a14eec6aca027b9a88cf81fca59	-	-	upgrade-replay+upstream-sync-safety+candidate-tree-test	比较薄桥差异、上下文与调用，保持观察模式
 tools/upgrade_git_index.py	A	keep	A	custom-test	@absent	e262f75bc2f5b8f791edfc947fba65baa7e9b02b	-	-	upgrade-replay+upstream-sync-safety+candidate-tree-test	批量读取候选 Git 对象和台账关联
 tools/upgrade_metrics.py	A	keep	A	custom-test	@absent	4b44386abf5110c010f61fe7a3df04feef042cf7	-	-	upgrade-replay+upstream-sync-safety+candidate-tree-test	按相同口径对比历史和观察组中位数
-tools/validate_custom_thin_bridges.py	A	keep	A	custom-test	@absent	1c1840c16717c1d6f3ffdcd66bbe1e5f81c8f5c4	-	-	thin-bridge-contract-unit+candidate-tree-test	精确维护官方影子桥接调用与结构审查，登记 v0.2.20 raw Chat 与 Anthropic 语义移植
+tools/validate_custom_thin_bridges.py	A	keep	A	custom-test	@absent	6cf69143137fb8d77b309082d89a9f3c7da827e4	-	-	thin-bridge-contract-unit+candidate-tree-test	精确维护官方影子桥接调用与结构审查，登记 v0.2.20 raw Chat 与 Anthropic 语义移植
 tools/validate_pnpm_audit.py	A	keep	A	fixed-path	@absent	159001e030120b7b822bb2d671e9b865160e8d48	-	-	candidate-tree+targeted-CI	固定工具路径中的二改构建发布或控制面最小差异
