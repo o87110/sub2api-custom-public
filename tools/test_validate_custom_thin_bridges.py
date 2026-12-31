@@ -746,6 +746,23 @@ class ThinBridgeContractTests(unittest.TestCase):
             [],
         )
 
+    def test_v0234_limits_no_account_policy_attribution_to_the_exact_vendor(self) -> None:
+        vendor = "73c6954c498473e98a166d2143d5653dae8458d3"
+        path = "backend/internal/handler/no_account_error.go"
+        fn = "classifyNoAccountErrorWithContext"
+        call = (fn, "service.MarkOpsClientBusinessLimited")
+        self.assertEqual(validator.BASELINE_DELEGATE_VIEW_CALL_DELTAS[(vendor, path)], (call,))
+        self.assertEqual(validator.BASELINE_DELEGATE_VIEW_CONTROL[(vendor, path)], (
+            ("classifyNoAccountErrorFromGin", "if c != nil && c.Request != nil {"),
+            (fn, "if c != nil {"),
+            (fn, "if classification.LocalPolicyDenied {"),
+            (fn, "} else if classification.ModelNotFound {"),
+        ))
+        self.assertNotIn(call, validator.APPROVED_DELEGATE_VIEW_CALL_DELTAS[path])
+        for rules in (validator.BASELINE_DELEGATE_VIEW_CALL_DELTAS, validator.BASELINE_DELEGATE_VIEW_CONTROL):
+            self.assertEqual([key for key in rules if key[0] == vendor], [(vendor, path)])
+            self.assertNotIn(("efc24fdc0bc22376cb0c5652960c4637269155b9", path), rules)
+
     def test_v0233_binds_openai_safety_threshold_to_the_exact_vendor(self) -> None:
         path = "backend/internal/service/content_moderation_openai_safety.go"
         vendor = "efc24fdc0bc22376cb0c5652960c4637269155b9"
