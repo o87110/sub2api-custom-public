@@ -49,14 +49,14 @@ func TestViolationCounterExcludesImageSafetyEvidence(t *testing.T) {
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
-func TestViolationCounterExcludesLogOnlyEvidence(t *testing.T) {
+func TestViolationCounterExcludesInvalidPromptAndLogOnlyEvidence(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
 	defer func() { _ = db.Close() }()
 
 	counter := NewViolationCounter(db)
 	since := time.Now().Add(-time.Hour)
-	mock.ExpectQuery(regexp.QuoteMeta("AND action <> 'cyber_policy_out_of_scope'\n  AND mode <> 'cyber_log_only'\n  AND mode <> 'risk_control_log_only'\n  AND ($3::bool IS FALSE OR action NOT IN ('cyber_policy', 'claude_safeguard', 'openai_safety'))")).
+	mock.ExpectQuery(regexp.QuoteMeta("AND action <> 'cyber_policy_out_of_scope'\n  AND highest_category <> 'openai_safety:invalid_prompt'\n  AND mode <> 'cyber_log_only'\n  AND mode <> 'risk_control_log_only'\n  AND ($3::bool IS FALSE OR action NOT IN ('cyber_policy', 'claude_safeguard', 'openai_safety'))")).
 		WithArgs(int64(1001), since, false).
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
 
@@ -67,14 +67,14 @@ func TestViolationCounterExcludesLogOnlyEvidence(t *testing.T) {
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
-func TestViolationCounterAPIAuditCountExcludesLogOnlyEvidence(t *testing.T) {
+func TestViolationCounterAPIAuditCountExcludesInvalidPromptAndLogOnlyEvidence(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
 	defer func() { _ = db.Close() }()
 
 	counter := NewViolationCounter(db)
 	since := time.Now().Add(-24 * time.Hour)
-	mock.ExpectQuery(regexp.QuoteMeta("AND action IN ('allow', 'block', 'cyber_policy', 'claude_safeguard', 'openai_safety')\n  AND mode <> 'cyber_log_only'\n  AND mode <> 'risk_control_log_only'")).
+	mock.ExpectQuery(regexp.QuoteMeta("AND action IN ('allow', 'block', 'cyber_policy', 'claude_safeguard', 'openai_safety')\n  AND highest_category <> 'openai_safety:invalid_prompt'\n  AND mode <> 'cyber_log_only'\n  AND mode <> 'risk_control_log_only'")).
 		WithArgs(int64(1001), since, false).
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
 
